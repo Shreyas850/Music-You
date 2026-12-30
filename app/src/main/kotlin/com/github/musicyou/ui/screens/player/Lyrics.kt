@@ -61,7 +61,6 @@ import com.github.innertube.Innertube
 import com.github.innertube.requests.lyrics
 import com.github.kugou.KuGou
 import com.github.musicyou.LocalPlayerServiceBinder
-import com.github.kugou.KuGou
 import com.github.lrclib.Lrclib
 import com.github.musicyou.R
 import com.github.musicyou.database

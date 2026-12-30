@@ -6,10 +6,10 @@ import com.github.scrobbler.ListenBrainzScrobbler
 import com.github.scrobbler.ScrobbleTrack
 import com.github.scrobbler.Scrobbler
 
-object Scrobbling {
-    const val ProviderListenBrainz = "listenbrainz"
-    const val ProviderLastFm = "lastfm"
+const val ProviderListenBrainz = "listenbrainz"
+const val ProviderLastFm = "lastfm"
 
+object Scrobbling {
     /** Builds a scrobbler from the stored credentials, or null when scrobbling is disabled. */
     fun create(context: Context): Scrobbler? {
         val preferences = context.applicationContext.preferences
