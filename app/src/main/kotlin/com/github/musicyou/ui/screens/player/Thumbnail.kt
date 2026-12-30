@@ -99,7 +99,7 @@ fun Thumbnail(
 
     val scope = rememberCoroutineScope()
 
-    val retry = {
+    val retry: () -> Unit = {
         when (error?.cause?.cause) {
             is VideoIdMismatchException -> {
                 // The retry runs from a click/dismiss callback on the main thread, and the
