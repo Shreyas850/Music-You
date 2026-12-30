@@ -116,6 +116,7 @@ import com.github.musicyou.utils.skipSilenceKey
 import com.github.musicyou.utils.timer
 import com.github.musicyou.utils.trackLoopEnabledKey
 import com.github.musicyou.utils.volumeNormalizationKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -465,15 +466,21 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         if (finishedItem != null && finishedItem.mediaId != mediaItem?.mediaId) {
             lastScrobbledCandidate = null
             coroutineScope.launch(Dispatchers.IO) {
-                Scrobbling.scrobble(
-                    this@PlayerService,
-                    ScrobbleTrack(
-                        artist = finishedItem.mediaMetadata.artist?.toString().orEmpty(),
-                        title = finishedItem.mediaMetadata.title?.toString().orEmpty(),
-                        album = finishedItem.mediaMetadata.albumTitle?.toString(),
-                        durationSeconds = finishedDurationSeconds
+                try {
+                    Scrobbling.scrobble(
+                        this@PlayerService,
+                        ScrobbleTrack(
+                            artist = finishedItem.mediaMetadata.artist?.toString().orEmpty(),
+                            title = finishedItem.mediaMetadata.title?.toString().orEmpty(),
+                            album = finishedItem.mediaMetadata.albumTitle?.toString(),
+                            durationSeconds = finishedDurationSeconds
+                        )
                     )
-                )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Scrobbling is best effort and must never interrupt playback.
+                }
             }
         }
         finishedDurationSeconds = null
@@ -837,10 +844,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun observeAudioEffects() {
-        coroutineScope.launch {
+        coroutineScope.launch(Dispatchers.Main) {
             AudioEffectsStore.equalizer.collect { applyAudioEffects() }
         }
-        coroutineScope.launch {
+        coroutineScope.launch(Dispatchers.Main) {
             AudioEffectsStore.tuning.collect { applyPlaybackTuning() }
         }
     }
@@ -920,8 +927,13 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
             ringBuffer.append(mediaId to url.toUri())
 
-            runCatching {
-                database.query {
+            // The next item may not be in the Song table yet (radio/queue items are only inserted
+            // when they actually start playing). Format has a foreign key to Song, so inserting it
+            // here for a missing song throws SQLiteConstraintException on the Room executor thread,
+            // which cannot be caught from the caller. Only cache metadata for songs that exist,
+            // and never let a cache failure crash playback.
+            database.query {
+                try {
                     database.insert(
                         Format(
                             songId = mediaId,
@@ -933,8 +945,12 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             lastModified = format.lastModified
                         )
                     )
+                } catch (_: SQLException) {
+                    // No parent Song row yet; the real insertion happens when the track starts.
                 }
+            }
 
+            runCatching {
                 format.contentLength?.takeIf { it > 0 }?.let { length ->
                     val dataSpec = DataSpec(mediaId.toUri())
                         .buildUpon()
@@ -1131,19 +1147,23 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                                     }
 
                                     database.query {
-                                        mediaItem?.let(database::insert)
+                                        try {
+                                            mediaItem?.let(database::insert)
 
-                                        database.insert(
-                                            Format(
-                                                songId = videoId,
-                                                itag = format.itag,
-                                                mimeType = format.mimeType,
-                                                bitrate = format.bitrate,
-                                                loudnessDb = body.playerConfig?.audioConfig?.normalizedLoudnessDb,
-                                                contentLength = format.contentLength,
-                                                lastModified = format.lastModified
+                                            database.insert(
+                                                Format(
+                                                    songId = videoId,
+                                                    itag = format.itag,
+                                                    mimeType = format.mimeType,
+                                                    bitrate = format.bitrate,
+                                                    loudnessDb = body.playerConfig?.audioConfig?.normalizedLoudnessDb,
+                                                    contentLength = format.contentLength,
+                                                    lastModified = format.lastModified
+                                                )
                                             )
-                                        )
+                                        } catch (_: SQLException) {
+                                            // Metadata caching must never take playback down.
+                                        }
                                     }
 
                                     format.url

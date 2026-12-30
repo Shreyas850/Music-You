@@ -20,14 +20,25 @@ suspend fun Innertube.relatedPage(videoId: String) = runCatchingNonCancellable {
         mask("contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer.watchNextTabbedResultsRenderer.tabs.tabRenderer(endpoint,title)")
     }.body<NextResponse>()
 
-    val browseId = nextResponse
+    // The watch-next tab layout depends on locale and on YouTube experiments: the "Related" tab
+    // used to be at index 2, then moved to index 3 after an extra tab was inserted, which made the
+    // hard-coded index return null and left Quick Picks completely empty. Locate the tab by title
+    // first and fall back to the last known positions where it appeared.
+    val tabRenderers = nextResponse
         .contents
         ?.singleColumnMusicWatchNextResultsRenderer
         ?.tabbedRenderer
         ?.watchNextTabbedResultsRenderer
         ?.tabs
-        ?.getOrNull(2)
-        ?.tabRenderer
+        ?.mapNotNull { it.tabRenderer }
+
+    val relatedTab = tabRenderers?.firstOrNull { tabRenderer ->
+        tabRenderer.title.equals("Related", ignoreCase = true)
+    }
+        ?: tabRenderers?.getOrNull(3)?.takeIf { it.endpoint?.browseEndpoint?.browseId != null }
+        ?: tabRenderers?.lastOrNull { it.endpoint?.browseEndpoint?.browseId != null }
+
+    val browseId = relatedTab
         ?.endpoint
         ?.browseEndpoint
         ?.browseId
