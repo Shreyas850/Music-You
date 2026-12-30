@@ -107,6 +107,7 @@ import com.github.musicyou.utils.isInvincibilityEnabledKey
 import com.github.musicyou.utils.isShowingThumbnailInLockscreenKey
 import com.github.musicyou.utils.mediaItems
 import com.github.musicyou.utils.persistentQueueKey
+import com.github.musicyou.utils.positionAndDurationFlow
 import com.github.musicyou.utils.preferences
 import com.github.musicyou.utils.queueLoopEnabledKey
 import com.github.musicyou.utils.resumePlaybackWhenDeviceConnectedKey
