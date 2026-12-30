@@ -12,8 +12,8 @@ android {
     defaultConfig {
         applicationId = "com.github.musicyou"
         minSdk = 23
-        versionCode = 20
-        versionName = "1.2.3"
+        versionCode = 21
+        versionName = "1.2.4"
     }
 
     splits {
@@ -51,6 +51,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = false
+        // Write a plain-text report next to the HTML one so CI can surface every finding.
+        textReport = true
+        textOutput = file("build/reports/lint-results-debug.txt")
+        // Dependency-version suggestions are tracked separately (see the roadmap), not as lint noise.
+        disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable")
+    }
 }
 
 ksp {
@@ -85,6 +95,8 @@ dependencies {
     implementation(projects.spotifyimport)
     implementation(projects.scrobbler)
     coreLibraryDesugaring(libs.desugaring)
+
+    testImplementation(libs.junit)
 }
 
 // Signing for release builds. Falls back to the throwaway debug keystore so CI (or anyone) can

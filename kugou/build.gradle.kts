@@ -11,4 +11,5 @@ dependencies {
     implementation(libs.ktor.client.encoding)
     implementation(libs.ktor.client.serialization)
     implementation(libs.ktor.serialization.json)
+    testImplementation(libs.junit)
 }

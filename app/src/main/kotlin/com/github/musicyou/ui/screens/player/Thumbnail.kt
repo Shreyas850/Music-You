@@ -57,6 +57,7 @@ import com.github.musicyou.ui.styling.AlbumArtThemeState
 import com.github.musicyou.ui.styling.Dimensions
 import com.github.musicyou.ui.styling.extractAlbumArtColors
 import com.github.musicyou.ui.styling.px
+import com.github.musicyou.utils.Diagnostics
 import com.github.musicyou.utils.DisposableListener
 import com.github.musicyou.utils.currentWindow
 import com.github.musicyou.utils.forceSeekToNext
@@ -88,6 +89,8 @@ fun Thumbnail(
     var nullableWindow by remember { mutableStateOf(player.currentWindow) }
     var error by remember { mutableStateOf<PlaybackException?>(player.playerError) }
     var errorCounter by remember(error) { mutableIntStateOf(0) }
+    // Captured here so the player listener below can persist diagnostics outside composition.
+    val appContext = LocalContext.current.applicationContext
 
     val (thumbnailSizeDp, thumbnailSizePx) = Dimensions.thumbnails.player.song.let {
         it to (it - 64.dp).px
@@ -129,6 +132,12 @@ fun Thumbnail(
             @OptIn(UnstableApi::class)
             override fun onPlayerError(playbackException: PlaybackException) {
                 error = playbackException
+                // Keep the last failure on disk so it can be shared later from Settings.
+                Diagnostics.recordError(
+                    appContext,
+                    playbackException,
+                    player.currentMediaItem?.mediaId
+                )
 
                 if (errorCounter == 0) {
                     retry()

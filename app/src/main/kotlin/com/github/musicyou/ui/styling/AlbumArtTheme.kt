@@ -1,6 +1,7 @@
 package com.github.musicyou.ui.styling
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -35,7 +36,9 @@ fun extractAlbumArtColors(bitmap: Bitmap): AlbumArtColors {
     // Palette only works on software bitmaps and throws on some malformed inputs; fall back to
     // the default palette instead of crashing the player.
     val palette = runCatching {
-        val source = if (bitmap.config == Bitmap.Config.HARDWARE) {
+        val source = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            bitmap.config == Bitmap.Config.HARDWARE
+        ) {
             bitmap.copy(Bitmap.Config.ARGB_8888, false)
         } else {
             bitmap
@@ -127,7 +130,7 @@ fun albumArtColorScheme(colors: AlbumArtColors, darkTheme: Boolean): ColorScheme
     }
 }
 
-private fun blend(base: Color, other: Color, primaryWeight: Float): Color {
+internal fun blend(base: Color, other: Color, primaryWeight: Float): Color {
     val weight = primaryWeight.coerceIn(0f, 1f)
     return Color(
         red = base.red * weight + other.red * (1f - weight),

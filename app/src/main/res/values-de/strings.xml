@@ -186,6 +186,9 @@
     <string name="player_gestures_description">Enable gestures to skip to the next or previous song</string>
     <string name="list_gestures_description">Enable gestures to enqueue or delete songs</string>
     <string name="copy">Copy</string>
+    <string name="copied">Kopiert</string>
+    <string name="diagnostics">Diagnose</string>
+    <string name="diagnostics_summary">Geräteinformationen und der letzte Wiedergabefehler</string>
     <string name="error_log">Error log</string>
     <string name="featured_on">Featured on</string>
     <string name="fans_might_also_like">Fans might also like</string>

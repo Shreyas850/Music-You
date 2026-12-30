@@ -1,5 +1,6 @@
 package com.github.musicyou.ui.screens.settings
 
+import android.content.ClipData
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -31,20 +34,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.github.api.GitHub
 import com.github.musicyou.LocalPlayerPadding
 import com.github.musicyou.R
 import com.github.musicyou.ui.styling.Dimensions
+import com.github.musicyou.utils.Diagnostics
+import kotlinx.coroutines.launch
 
 @Composable
 fun About() {
@@ -55,6 +64,13 @@ fun About() {
     var isShowingDialog by remember { mutableStateOf(false) }
     var latestVersion: String? by rememberSaveable { mutableStateOf(null) }
     var newVersionAvailable: Boolean? by rememberSaveable { mutableStateOf(null) }
+
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val appContext = context.applicationContext
+    var isShowingDiagnostics by rememberSaveable { mutableStateOf(false) }
+    var diagnosticsReport by remember { mutableStateOf("") }
+    var diagnosticsCopied by remember { mutableStateOf(false) }
 
     val currentVersion =
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
@@ -101,6 +117,26 @@ fun About() {
         }
 
         Spacer(modifier = Modifier.height(Dimensions.spacer + 8.dp))
+
+        ListItem(
+            headlineContent = {
+                Text(text = stringResource(id = R.string.diagnostics))
+            },
+            supportingContent = {
+                Text(text = stringResource(id = R.string.diagnostics_summary))
+            },
+            leadingContent = {
+                Icon(
+                    imageVector = Icons.Outlined.BugReport,
+                    contentDescription = stringResource(id = R.string.diagnostics)
+                )
+            },
+            modifier = Modifier.clickable {
+                diagnosticsReport = Diagnostics.buildReport(appContext)
+                diagnosticsCopied = false
+                isShowingDiagnostics = true
+            }
+        )
 
         ListItem(
             headlineContent = {
@@ -188,6 +224,45 @@ fun About() {
 
                             Text(text = stringResource(id = R.string.open_in_github))
                         }
+                    }
+                }
+            }
+        )
+    }
+
+    if (isShowingDiagnostics) {
+        val reportTitle = stringResource(id = R.string.diagnostics)
+
+        AlertDialog(
+            onDismissRequest = { isShowingDiagnostics = false },
+            confirmButton = {
+                TextButton(onClick = { isShowingDiagnostics = false }) {
+                    Text(text = stringResource(id = R.string.close))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipEntry(ClipData.newPlainText(reportTitle, diagnosticsReport))
+                            )
+                            diagnosticsCopied = true
+                        }
+                    }
+                ) {
+                    Text(
+                        text = stringResource(
+                            id = if (diagnosticsCopied) R.string.copied else R.string.copy
+                        )
+                    )
+                }
+            },
+            title = { Text(text = reportTitle) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    SelectionContainer {
+                        Text(text = diagnosticsReport, fontSize = 12.sp)
                     }
                 }
             }

@@ -194,6 +194,9 @@
     <string name="player_gestures_description">Включает возможность переключения между треками с помощью жестов.</string>
     <string name="list_gestures_description">Включает жесты для добавления треков в очередь или их удаления</string>
     <string name="copy">Копировать</string>
+    <string name="copied">Скопировано</string>
+    <string name="diagnostics">Диагностика</string>
+    <string name="diagnostics_summary">Сведения об устройстве и последняя ошибка воспроизведения</string>
     <string name="error_log">Журнал ошибок</string>
     <string name="featured_on">Где встречается</string>
     <string name="fans_might_also_like">Фанатам также нравится</string>

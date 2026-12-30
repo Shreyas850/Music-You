@@ -190,6 +190,9 @@
     <string name="player_gestures_description">Activa gestos para pasar a la siguiente canción o volver a la anterior</string>
     <string name="list_gestures_description">Activa gestos para añadir a la cola o eliminar las canciones</string>
     <string name="copy">Copiar</string>
+    <string name="copied">Copiado</string>
+    <string name="diagnostics">Diagnóstico</string>
+    <string name="diagnostics_summary">Información del dispositivo y el último error de reproducción</string>
     <string name="error_log">Registro de errores</string>
     <string name="featured_on">Destacado en</string>
     <string name="fans_might_also_like">Puede que también te guste</string>

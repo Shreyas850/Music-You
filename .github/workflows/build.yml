@@ -56,6 +56,97 @@ jobs:
           fi
           exit $rc
 
+      - name: Run unit tests
+        id: tests
+        shell: bash
+        run: |
+          set +e
+          ./gradlew testDebugUnitTest test --no-daemon --console=plain > /tmp/test.log 2>&1
+          rc=$?
+          sed -i 's/\x1b\[[0-9;]*[a-zA-Z]//g' /tmp/test.log
+          {
+            echo '## Test log excerpt'
+            echo '```'
+            tail -150 /tmp/test.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -ne 0 ]; then
+            grep -E '(FAILED|Error|error:|e: )' /tmp/test.log | awk '!seen[$0]++' | head -60 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit $rc
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+          if-no-files-found: ignore
+
+      - name: Lint debug build
+        id: lint
+        shell: bash
+        run: |
+          set +e
+          ./gradlew lintDebug --no-daemon --console=plain > /tmp/lint.log 2>&1
+          rc=$?
+          sed -i 's/\x1b\[[0-9;]*[a-zA-Z]//g' /tmp/lint.log
+          # Gradle only prints the first lint failure, so publish the full text report instead.
+          REPORT=app/build/reports/lint-results-debug.txt
+          if [ -f "$REPORT" ]; then
+            cp "$REPORT" /tmp/lint-report.txt
+          else
+            find app/build -name 'lint-results-debug.txt' -exec cp {} /tmp/lint-report.txt \; 2>/dev/null
+          fi
+          {
+            echo '## Lint log excerpt'
+            echo '```'
+            tail -80 /tmp/lint.log
+            echo '```'
+            if [ -f /tmp/lint-report.txt ]; then
+              echo '## Lint findings'
+              echo '```'
+              grep -E ': (Error|Warning): ' /tmp/lint-report.txt | head -120
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -ne 0 ]; then
+            # GitHub only renders a handful of annotations per step, so fold every error into one
+            # escaped message instead of emitting one annotation per finding.
+            SRC=/tmp/lint-report.txt
+            [ -f "$SRC" ] || SRC=/tmp/lint.log
+            # Compact form: "path:line [IssueId]" so every finding fits in a single annotation.
+            grep -E ': Error: ' "$SRC" \
+              | sed -e 's#^.*/Music-You/Music-You/##' -e 's#: Error: .*\[\([A-Za-z0-9_]*\).*# [\1]#' \
+              | awk '!seen[$0]++' | head -200 > /tmp/lint-errors.txt
+            COUNT=$(wc -l < /tmp/lint-errors.txt)
+            echo "lint errors: $COUNT"
+            if [ "$COUNT" -gt 0 ]; then
+              PAYLOAD=$(head -200 /tmp/lint-errors.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+              echo "::error::Lint errors ($COUNT):%0A${PAYLOAD}"
+            else
+              echo "::error::Lint failed without reporting an ': Error: ' line; see the job summary."
+            fi
+            grep -E '(Lint found|FAILURE|What went wrong)' /tmp/lint.log | awk '!seen[$0]++' | head -5 | while IFS= read -r line; do
+              echo "::warning::$line"
+            done
+          fi
+          exit $rc
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.txt
+          if-no-files-found: ignore
+
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
