@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
@@ -59,8 +61,11 @@ import com.github.innertube.Innertube
 import com.github.innertube.requests.lyrics
 import com.github.kugou.KuGou
 import com.github.musicyou.LocalPlayerServiceBinder
+import com.github.kugou.KuGou
+import com.github.lrclib.Lrclib
 import com.github.musicyou.R
 import com.github.musicyou.database
+import com.github.musicyou.enums.LyricsProvider
 import com.github.musicyou.models.LocalMenuState
 import com.github.musicyou.models.Lyrics
 import com.github.musicyou.ui.components.Menu
@@ -72,6 +77,9 @@ import com.github.musicyou.ui.styling.onOverlay
 import com.github.musicyou.utils.SynchronizedLyrics
 import com.github.musicyou.utils.isLandscape
 import com.github.musicyou.utils.isShowingSynchronizedLyricsKey
+import com.github.musicyou.utils.lyricsOffsetKey
+import com.github.musicyou.utils.lyricsProviderKey
+import com.github.musicyou.utils.preferences
 import com.github.musicyou.utils.rememberPreference
 import com.github.musicyou.utils.toast
 import com.github.musicyou.utils.verticalFadingEdge
@@ -104,6 +112,21 @@ fun Lyrics(
         val currentView = LocalView.current
 
         var isShowingSynchronizedLyrics by rememberPreference(isShowingSynchronizedLyricsKey, false)
+        var lyricsProvider by rememberPreference(lyricsProviderKey, LyricsProvider.Auto)
+
+        // User-adjustable lyrics offset for this song; stored in milliseconds.
+        var lyricsOffsetMs by remember(mediaId) { mutableStateOf(0) }
+
+        LaunchedEffect(mediaId) {
+            lyricsOffsetMs = context.preferences.getInt("$lyricsOffsetKey:$mediaId", 0)
+        }
+
+        val updateLyricsOffset: (Int) -> Unit = { newOffset ->
+            lyricsOffsetMs = newOffset
+            context.preferences.edit()
+                .putInt("$lyricsOffsetKey:$mediaId", newOffset)
+                .apply()
+        }
 
         var isEditing by remember(mediaId, isShowingSynchronizedLyrics) {
             mutableStateOf(false)
@@ -119,7 +142,7 @@ fun Lyrics(
             mutableStateOf(false)
         }
 
-        LaunchedEffect(mediaId, isShowingSynchronizedLyrics) {
+        LaunchedEffect(mediaId, isShowingSynchronizedLyrics, lyricsProvider) {
             withContext(Dispatchers.IO) {
                 database.lyrics(mediaId).collect {
                     if (isShowingSynchronizedLyrics && it?.synced == null) {
@@ -135,23 +158,33 @@ fun Lyrics(
                             }
                         }
 
-                        KuGou.lyrics(
+                        fetchSyncedLyrics(
+                            provider = lyricsProvider,
                             artist = mediaMetadata.artist?.toString() ?: "",
                             title = mediaMetadata.title?.toString() ?: "",
-                            duration = duration / 1000
+                            album = mediaMetadata.albumTitle?.toString(),
+                            durationSeconds = duration / 1000
                         )?.onSuccess { syncedLyrics ->
                             database.upsert(
                                 Lyrics(
                                     songId = mediaId,
                                     fixed = it?.fixed,
-                                    synced = syncedLyrics?.value ?: ""
+                                    synced = syncedLyrics ?: ""
                                 )
                             )
                         }?.onFailure {
                             isError = true
                         }
                     } else if (!isShowingSynchronizedLyrics && it?.fixed == null) {
-                        Innertube.lyrics(videoId = mediaId)?.onSuccess { fixedLyrics ->
+                        val fallbackFixed = if (lyricsProvider == LyricsProvider.Lrclib) {
+                            val metadata = mediaMetadataProvider()
+                            Lrclib.lyrics(
+                                artist = metadata.artist?.toString() ?: "",
+                                title = metadata.title?.toString() ?: ""
+                            )?.getOrNull()?.plain?.let { Result.success(it) }
+                        } else null
+
+                        (fallbackFixed ?: Innertube.lyrics(videoId = mediaId))?.onSuccess { fixedLyrics ->
                             database.upsert(
                                 Lyrics(
                                     songId = mediaId,
@@ -275,8 +308,17 @@ fun Lyrics(
                     val player = LocalPlayerServiceBinder.current?.player
                         ?: return@AnimatedVisibility
 
-                    val synchronizedLyrics = remember(text) {
-                        SynchronizedLyrics(KuGou.Lyrics(text).sentences) {
+                    val sentences = remember(text, lyricsOffsetMs) {
+                        val parsed = KuGou.Lyrics(text).sentences
+                        if (lyricsOffsetMs == 0) {
+                            parsed
+                        } else {
+                            parsed.map { (time, line) -> (time + lyricsOffsetMs).coerceAtLeast(0L) to line }
+                        }
+                    }
+
+                    val synchronizedLyrics = remember(sentences) {
+                        SynchronizedLyrics(sentences) {
                             player.currentPosition + 50
                         }
                     }
@@ -374,13 +416,35 @@ fun Lyrics(
                                 } else {
                                     stringResource(id = R.string.show_synchronized_lyrics)
                                 },
-                                secondaryText = if (isShowingSynchronizedLyrics) null else {
-                                    stringResource(id = R.string.provided_by_kugou)
-                                },
+                                secondaryText = stringResource(id = lyricsProvider.resourceId),
                                 onClick = {
                                     menuState.hide()
                                     isShowingSynchronizedLyrics =
                                         !isShowingSynchronizedLyrics
+                                }
+                            )
+
+                            MenuEntry(
+                                icon = Icons.Outlined.Schedule,
+                                text = stringResource(id = R.string.lyrics_provider),
+                                secondaryText = stringResource(id = lyricsProvider.resourceId),
+                                onClick = {
+                                    menuState.hide()
+                                    val next = LyricsProvider.entries.let { entries ->
+                                        entries[(entries.indexOf(lyricsProvider) + 1) % entries.size]
+                                    }
+                                    lyricsProvider = next
+
+                                    // Drop the cached synced lyrics so the new provider is queried.
+                                    database.query {
+                                        database.upsert(
+                                            Lyrics(
+                                                songId = mediaId,
+                                                fixed = lyrics?.fixed,
+                                                synced = null
+                                            )
+                                        )
+                                    }
                                 }
                             )
 
@@ -415,6 +479,28 @@ fun Lyrics(
                                 }
                             )
 
+                            if (isShowingSynchronizedLyrics) {
+                                MenuEntry(
+                                    icon = Icons.Outlined.Timer,
+                                    text = stringResource(id = R.string.lyrics_offset_value, lyricsOffsetMs),
+                                    secondaryText = stringResource(id = R.string.lyrics_offset_description),
+                                    onClick = {
+                                        menuState.hide()
+                                        updateLyricsOffset(lyricsOffsetMs - 100)
+                                    },
+                                    trailingContent = {
+                                        IconButton(
+                                            onClick = { updateLyricsOffset(lyricsOffsetMs + 100) }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Add,
+                                                contentDescription = stringResource(id = R.string.lyrics_offset_increase)
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+
                             MenuEntry(
                                 icon = Icons.Outlined.Download,
                                 text = stringResource(id = R.string.fetch_lyrics_again),
@@ -445,4 +531,44 @@ fun Lyrics(
             }
         }
     }
+}
+/**
+ * Fetches time-synchronised lyrics from the selected provider, falling back to the other providers
+ * when the preferred one has no match.
+ */
+private suspend fun fetchSyncedLyrics(
+    provider: LyricsProvider,
+    artist: String,
+    title: String,
+    album: String?,
+    durationSeconds: Long
+): Result<String?>? {
+    suspend fun lrclib() = Lrclib.lyrics(
+        artist = artist,
+        title = title,
+        album = album,
+        duration = durationSeconds
+    ).map { it?.synced }
+
+    suspend fun kuGou() = KuGou.lyrics(
+        artist = artist,
+        title = title,
+        duration = durationSeconds
+    )?.map { it?.value }
+
+    return when (provider) {
+        LyricsProvider.Lrclib -> lrclib().fallbackIfEmpty { kuGou() }
+        LyricsProvider.KuGou -> kuGou().fallbackIfEmpty { lrclib() }
+        LyricsProvider.YouTubeMusic -> kuGou().fallbackIfEmpty { lrclib() }
+        LyricsProvider.Auto -> lrclib().fallbackIfEmpty { kuGou() }
+    }
+}
+
+private suspend fun Result<String?>?.fallbackIfEmpty(
+    other: suspend () -> Result<String?>?
+): Result<String?>? {
+    val current = this
+    if (current != null && current.isSuccess && !current.getOrNull().isNullOrBlank()) return current
+    val fallback = other()
+    return if (fallback != null && fallback.isSuccess && !fallback.getOrNull().isNullOrBlank()) fallback else current
 }

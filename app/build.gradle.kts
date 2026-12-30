@@ -12,8 +12,8 @@ android {
     defaultConfig {
         applicationId = "com.github.musicyou"
         minSdk = 23
-        versionCode = 16
-        versionName = "1.1.2"
+        versionCode = 17
+        versionName = "1.2.0"
     }
 
     splits {
@@ -73,6 +73,7 @@ dependencies {
     implementation(libs.material.motion.compose)
     implementation(libs.media)
     implementation(libs.media3.exoplayer)
+    implementation(libs.palette)
     implementation(libs.reorderable)
     implementation(libs.room)
     implementation(libs.swipe)
@@ -80,5 +81,8 @@ dependencies {
     implementation(projects.github)
     implementation(projects.innertube)
     implementation(projects.kugou)
+    implementation(projects.lrclib)
+    implementation(projects.spotifyimport)
+    implementation(projects.scrobbler)
     coreLibraryDesugaring(libs.desugaring)
 }

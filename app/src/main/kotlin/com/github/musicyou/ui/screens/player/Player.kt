@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.BottomSheetDefaults
@@ -57,6 +58,8 @@ import com.github.musicyou.R
 import com.github.musicyou.database
 import com.github.musicyou.models.LocalMenuState
 import com.github.musicyou.ui.components.BaseMediaItemMenu
+import com.github.musicyou.ui.components.Menu
+import com.github.musicyou.ui.components.MenuEntry
 import com.github.musicyou.ui.components.TooltipIconButton
 import com.github.musicyou.utils.DisposableListener
 import com.github.musicyou.utils.isLandscape
@@ -121,6 +124,7 @@ fun Player(
     var isShowingStatsForNerds by rememberSaveable { mutableStateOf(false) }
     var isQueueOpen by rememberSaveable { mutableStateOf(false) }
     var isShowingSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
+    var isShowingEqualizer by rememberSaveable { mutableStateOf(false) }
     val sleepTimerMillisLeft by (binder.sleepTimerMillisLeft
         ?: flowOf(null))
         .collectAsState(initial = null)
@@ -169,6 +173,11 @@ fun Player(
         Box(
             modifier = Modifier.weight(1F)
         ) {
+            PlayerBackdrop(
+                accent = MaterialTheme.colorScheme.primary,
+                isPlaying = shouldBePlaying
+            )
+
             if (isLandscape) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -257,6 +266,8 @@ fun Player(
                 maxLines = 1
             )
 
+            AudioTuningChip()
+
             TooltipIconButton(
                 description = R.string.sleep_timer,
                 onClick = { isShowingSleepTimerDialog = true },
@@ -266,17 +277,28 @@ fun Player(
             IconButton(
                 onClick = {
                     menuState.display {
-                        BaseMediaItemMenu(
-                            onDismiss = menuState::hide,
-                            mediaItem = mediaItem,
-                            onStartRadio = {
-                                binder.stopRadio()
-                                binder.player.seamlessPlay(mediaItem)
-                                binder.setupRadio(NavigationEndpoint.Endpoint.Watch(videoId = mediaItem.mediaId))
-                            },
-                            onGoToAlbum = onGoToAlbum,
-                            onGoToArtist = onGoToArtist
-                        )
+                        Menu {
+                            MenuEntry(
+                                icon = Icons.Outlined.Equalizer,
+                                text = stringResource(id = R.string.equalizer),
+                                onClick = {
+                                    menuState.hide()
+                                    isShowingEqualizer = true
+                                }
+                            )
+
+                            BaseMediaItemMenu(
+                                onDismiss = menuState::hide,
+                                mediaItem = mediaItem,
+                                onStartRadio = {
+                                    binder.stopRadio()
+                                    binder.player.seamlessPlay(mediaItem)
+                                    binder.setupRadio(NavigationEndpoint.Endpoint.Watch(videoId = mediaItem.mediaId))
+                                },
+                                onGoToAlbum = onGoToAlbum,
+                                onGoToArtist = onGoToArtist
+                            )
+                        }
                     }
                 }
             ) {
@@ -291,6 +313,12 @@ fun Player(
             SleepTimer(
                 sleepTimerMillisLeft = sleepTimerMillisLeft,
                 onDismiss = { isShowingSleepTimerDialog = false }
+            )
+        }
+
+        if (isShowingEqualizer) {
+            EqualizerSheet(
+                onDismiss = { isShowingEqualizer = false }
             )
         }
 

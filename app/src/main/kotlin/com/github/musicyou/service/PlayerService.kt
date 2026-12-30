@@ -40,16 +40,19 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -74,6 +77,8 @@ import com.github.innertube.requests.player
 import com.github.innertube.requests.searchPage
 import com.github.innertube.utils.from
 import com.github.musicyou.MainActivity
+import com.github.musicyou.audio.AudioEffectsProcessor
+import com.github.musicyou.audio.AudioEffectsStore
 import com.github.musicyou.R
 import com.github.musicyou.database
 import com.github.musicyou.enums.ExoPlayerDiskCacheMaxSize
@@ -81,11 +86,14 @@ import com.github.musicyou.models.Event
 import com.github.musicyou.models.Format
 import com.github.musicyou.models.QueuedMediaItem
 import com.github.musicyou.utils.InvincibleService
+import com.github.musicyou.utils.Scrobbling
+import com.github.scrobbler.ScrobbleTrack
 import com.github.musicyou.utils.RingBuffer
 import com.github.musicyou.utils.TimerJob
 import com.github.musicyou.utils.YouTubeRadio
 import com.github.musicyou.utils.activityPendingIntent
 import com.github.musicyou.utils.broadCastPendingIntent
+import com.github.musicyou.utils.crossfadeDurationKey
 import com.github.musicyou.utils.exoPlayerDiskCacheMaxSizeKey
 import com.github.musicyou.utils.findNextMediaItemById
 import com.github.musicyou.utils.forcePlayFromBeginning
@@ -108,6 +116,9 @@ import com.github.musicyou.utils.timer
 import com.github.musicyou.utils.trackLoopEnabledKey
 import com.github.musicyou.utils.volumeNormalizationKey
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -124,6 +135,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
@@ -177,6 +189,21 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     private var volumeNormalizationJob: Job? = null
 
+    private val audioEffectsProcessor = AudioEffectsProcessor()
+
+    private val stopAfterTrackState = MutableStateFlow(false)
+
+    private var crossfadeJob: Job? = null
+    private var crossfadeActive = false
+    private var volumeBeforeFade = 1f
+    private var transitionRequestedAt: Long = 0L
+    private var pendingInitialSpeedRestore = 0
+    private var prefetchedMediaId: String? = null
+    private var lastScrobbledCandidate: MediaItem? = null
+    private var finishedDurationSeconds: Int? = null
+    private var lastKnownPosition = 0L
+    private var prefetchJob: Job? = null
+
     private var isPersistentQueueEnabled = false
     private var isShowingThumbnailInLockscreen = true
     override var isInvincibilityEnabled = false
@@ -187,6 +214,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var loudnessEnhancer: LoudnessEnhancer? = null
 
     private val binder = Binder()
+
+    private val ringBuffer = RingBuffer<Pair<String, Uri>?>(4) { null }
 
     private var isNotificationStarted = false
 
@@ -287,6 +316,24 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         player.addListener(this)
         player.addAnalyticsListener(PlaybackStatsListener(false, this))
 
+        AudioEffectsStore.attach(this)
+        pendingInitialSpeedRestore = 2
+        applyAudioEffects()
+        applyPlaybackTuning()
+        observeAudioEffects()
+
+        coroutineScope.launch(Dispatchers.Main) {
+            combine(
+                AudioEffectsStore.tuning,
+                player.positionAndDurationFlow()
+            ) { tuning, (position, duration) ->
+                tuning.crossfadeMs to (position to duration)
+            }.collect { (crossfadeMs, positionAndDuration) ->
+                prefetchUpcomingMediaItem()
+                scheduleCrossfadeIfNeeded(crossfadeMs, positionAndDuration.first, positionAndDuration.second)
+            }
+        }
+
         maybeRestorePlayerQueue()
 
         mediaSession = MediaSession(baseContext, "PlayerService")
@@ -327,6 +374,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onDestroy() {
+        crossfadeJob?.cancel()
+        volumeNormalizationJob?.cancel()
         maybeSavePlayerQueue()
 
         preferences.unregisterOnSharedPreferenceChangeListener(this)
@@ -372,6 +421,13 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             }
         }
 
+        // Scrobbling rule: at least 30 seconds or half of the track, whichever is shorter.
+        val trackDurationMs = playbackStats.playbackDurationMs.takeIf { it > 0 }
+        if (totalPlayTimeMs > 30_000 || (trackDurationMs != null && totalPlayTimeMs > trackDurationMs / 2)) {
+            lastScrobbledCandidate = mediaItem
+            finishedDurationSeconds = trackDurationMs?.let { (it / 1000).toInt() }
+        }
+
         if (totalPlayTimeMs > 30000) {
             database.query {
                 try {
@@ -390,6 +446,48 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         mediaItemState.update { mediaItem }
+
+        if (pendingInitialSpeedRestore > 0) {
+            pendingInitialSpeedRestore--
+            applyPlaybackTuning()
+        }
+
+        // Scrobble the track that just finished (only when it actually played for a while).
+        val finishedItem = lastScrobbledCandidate
+        if (finishedItem != null && finishedItem.mediaId != mediaItem?.mediaId) {
+            lastScrobbledCandidate = null
+            coroutineScope.launch(Dispatchers.IO) {
+                Scrobbling.scrobble(
+                    this@PlayerService,
+                    ScrobbleTrack(
+                        artist = finishedItem.mediaMetadata.artist?.toString().orEmpty(),
+                        title = finishedItem.mediaMetadata.title?.toString().orEmpty(),
+                        album = finishedItem.mediaMetadata.albumTitle?.toString(),
+                        durationSeconds = finishedDurationSeconds
+                    )
+                )
+            }
+        }
+        finishedDurationSeconds = null
+
+        // "Stop after this track" sleep timer: pause as soon as the next track begins.
+        if (stopAfterTrackState.value) {
+            stopAfterTrackState.value = false
+            timerJob?.cancel()
+            timerJob = null
+            coroutineScope.launch(Dispatchers.Main) { player.pause() }
+        }
+
+        if (crossfadeActive) {
+            crossfadeActive = false
+            crossfadeJob?.cancel()
+            crossfadeJob = null
+            if (audioEffectsProcessor.isFading()) {
+                applyCrossfadeTail()
+            } else {
+                player.volume = volumeBeforeFade
+            }
+        }
 
         maybeRecoverPlaybackError()
         maybeNormalizeVolume()
@@ -466,6 +564,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         val mediaItemIndex = player.currentMediaItemIndex
         val mediaItemPosition = player.currentPosition
 
+        preferences.edit()
+            .putLong("lastPlaybackPositionMs", mediaItemPosition)
+            .apply()
+
         mediaItems.mapIndexed { index, mediaItem ->
             QueuedMediaItem(
                 mediaItem = mediaItem,
@@ -490,6 +592,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
             val index = queuedSong.indexOfFirst { it.position != null }.coerceAtLeast(0)
 
+            val savedPosition = preferences.getLong("lastPlaybackPositionMs", C.TIME_UNSET)
+
             runBlocking(Dispatchers.Main) {
                 player.setMediaItems(
                     queuedSong.map { mediaItem ->
@@ -503,6 +607,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     index,
                     queuedSong[index].position ?: C.TIME_UNSET
                 )
+                if (savedPosition != C.TIME_UNSET) player.seekTo(index, savedPosition)
                 player.prepare()
 
                 isNotificationStarted = true
@@ -662,6 +767,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 return
             }
 
+            if (!player.shouldBePlaying) cancelCrossfade()
+
             if (player.shouldBePlaying && !isNotificationStarted) {
                 isNotificationStarted = true
                 startForegroundService(this@PlayerService, intent<PlayerService>())
@@ -689,6 +796,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
             volumeNormalizationKey -> maybeNormalizeVolume()
 
+            crossfadeDurationKey -> if (preferences.getLong(crossfadeDurationKey, 0L) == 0L) {
+                cancelCrossfade()
+            }
+
             resumePlaybackWhenDeviceConnectedKey -> maybeResumePlaybackWhenDeviceConnected()
 
             isInvincibilityEnabledKey -> if (sharedPreferences != null) {
@@ -715,6 +826,164 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 }
             }
         }
+    }
+
+    private fun observeAudioEffects() {
+        coroutineScope.launch {
+            AudioEffectsStore.equalizer.collect { applyAudioEffects() }
+        }
+        coroutineScope.launch {
+            AudioEffectsStore.tuning.collect { applyPlaybackTuning() }
+        }
+    }
+
+    private fun applyAudioEffects() {
+        val state = AudioEffectsStore.equalizer.value
+        audioEffectsProcessor.configureEqualizer(
+            enabled = state.enabled,
+            bandsDb = state.bands.toFloatArray(),
+            bassBoostDb = state.bassBoostDb,
+            preampDb = state.preampDb
+        )
+    }
+
+    private fun applyPlaybackTuning() {
+        val tuning = AudioEffectsStore.tuning.value
+        runCatching {
+            player.playbackParameters = PlaybackParameters(tuning.speed, tuning.pitch)
+        }
+    }
+
+    private fun scheduleCrossfadeIfNeeded(
+        crossfadeMs: Long,
+        position: Long,
+        rawDuration: Long
+    ) {
+        val crossfadeEnabled = crossfadeMs > 0L &&
+                !crossfadeActive &&
+                player.repeatMode != Player.REPEAT_MODE_ONE &&
+                player.mediaItemCount > 0 &&
+                player.hasNextMediaItem()
+
+        if (!crossfadeEnabled) return
+
+        val duration = if (rawDuration != C.TIME_UNSET && rawDuration > 0) rawDuration else 0L
+        val fadeMs = crossfadeMs
+        val window = 400L
+
+        val shouldStart = if (duration > 0L) {
+            val remaining = duration - position
+            remaining in 1..(fadeMs + window) && remaining < (duration - 500L)
+        } else {
+            position > 500L
+        }
+
+        if (shouldStart && System.currentTimeMillis() - transitionRequestedAt > 2500L) {
+            beginCrossfade(fadeMs)
+        }
+    }
+
+    /**
+     * Resolves the audio URL of the next queue item up front so that both the crossfade handover
+     * and the regular next-track transition start without a network round-trip. The resolved URL
+     * is stored in the same ring buffer [createDataSourceFactory] already consults, and the whole
+     * stream is warmed into the media cache in the background.
+     */
+    private fun prefetchUpcomingMediaItem() {
+        if (player.mediaItemCount == 0 || !player.hasNextMediaItem()) return
+
+        val nextItem = runCatching { player.getMediaItemAt(player.nextMediaItemIndex) }.getOrNull() ?: return
+        val mediaId = nextItem.mediaId
+        if (mediaId.isBlank() || prefetchedMediaId == mediaId) return
+
+        prefetchedMediaId = mediaId
+        prefetchJob?.cancel()
+        prefetchJob = coroutineScope.launch(Dispatchers.IO) {
+            val resolved = Innertube.player(videoId = mediaId)?.getOrNull()
+            val status = resolved?.playabilityStatus?.status
+            val format = resolved?.streamingData?.highestQualityFormat
+            val url = format?.url
+
+            if (status != "OK" || url == null) {
+                // Allow the next tick to retry a failed lookup.
+                prefetchedMediaId = null
+                return@launch
+            }
+
+            ringBuffer.append(mediaId to url.toUri())
+
+            runCatching {
+                database.query {
+                    database.insert(
+                        Format(
+                            songId = mediaId,
+                            itag = format.itag,
+                            mimeType = format.mimeType,
+                            bitrate = format.bitrate,
+                            loudnessDb = resolved.playerConfig?.audioConfig?.normalizedLoudnessDb,
+                            contentLength = format.contentLength,
+                            lastModified = format.lastModified
+                        )
+                    )
+                }
+
+                format.contentLength?.takeIf { it > 0 }?.let { length ->
+                    val dataSpec = DataSpec(mediaId.toUri())
+                        .buildUpon()
+                        .setKey(mediaId)
+                        .setPosition(0)
+                        .setLength(length)
+                        .build()
+
+                    CacheWriter(
+                        CacheDataSource.Factory()
+                            .setCache(cache)
+                            .setUpstreamDataSourceFactory(
+                                DefaultHttpDataSource.Factory()
+                                    .setConnectTimeoutMs(16000)
+                                    .setReadTimeoutMs(8000)
+                                    .setUserAgent("Mozilla/5.0 (Windows NT 10.0; rv:91.0) Gecko/20100101 Firefox/91.0")
+                            )
+                            .createDataSource(),
+                        dataSpec,
+                        null,
+                        null
+                    ).cache()
+                }
+            }
+        }
+    }
+
+    private fun beginCrossfade(fadeMs: Long) {
+        crossfadeActive = true
+        transitionRequestedAt = System.currentTimeMillis()
+        volumeBeforeFade = player.volume
+
+        crossfadeJob?.cancel()
+        crossfadeJob = coroutineScope.launch {
+            audioEffectsProcessor.startFadeOut(fadeMs)
+            delay(fadeMs / 2)
+            if (isActive && crossfadeActive) {
+                withContext(Dispatchers.Main) {
+                    runCatching { player.seekToNext() }
+                }
+                audioEffectsProcessor.startFadeIn(fadeMs)
+            }
+        }
+    }
+
+    private fun cancelCrossfade() {
+        if (!crossfadeActive) return
+        crossfadeActive = false
+        crossfadeJob?.cancel()
+        crossfadeJob = null
+        if (audioEffectsProcessor.isFading()) applyCrossfadeTail()
+    }
+
+    private fun applyCrossfadeTail() {
+        val fadeMs = AudioEffectsStore.tuning.value.crossfadeMs
+        runCatching { player.volume = volumeBeforeFade }
+        if (fadeMs > 0L) audioEffectsProcessor.startFadeIn(minOf(fadeMs, 1500L))
     }
 
     override fun notification(): Notification? {
@@ -815,7 +1084,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     private fun createDataSourceFactory(): DataSource.Factory {
         val chunkLength = 512 * 1024L
-        val ringBuffer = RingBuffer<Pair<String, Uri>?>(2) { null }
 
         return ResolvingDataSource.Factory(createCacheDataSource()) { dataSpec ->
             val videoId = dataSpec.key ?: error("A key must be set")
@@ -823,9 +1091,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             if (cache.isCached(videoId, dataSpec.position, chunkLength)) {
                 dataSpec
             } else {
-                when (videoId) {
-                    ringBuffer.getOrNull(0)?.first -> dataSpec.withUri(ringBuffer.getOrNull(0)!!.second)
-                    ringBuffer.getOrNull(1)?.first -> dataSpec.withUri(ringBuffer.getOrNull(1)!!.second)
+                val cachedUrl = ringBuffer.find(videoId) { it?.first }?.second
+
+                val resolved = when {
+                    // A URL pre-resolved and cached by the prefetch job (or an earlier chunk).
+                    cachedUrl != null -> dataSpec.withUri(cachedUrl)
                     else -> {
                         val urlResult = runBlocking(Dispatchers.IO) {
                             Innertube.player(videoId = videoId)
@@ -884,7 +1154,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         urlResult?.getOrThrow()?.let { url ->
                             ringBuffer.append(videoId to url.toUri())
                             dataSpec.withUri(url.toUri())
-                                .subrange(dataSpec.uriPositionOffset, chunkLength)
                         } ?: throw PlaybackException(
                             null,
                             urlResult?.exceptionOrNull(),
@@ -892,6 +1161,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         )
                     }
                 }
+
+                resolved.subrange(dataSpec.uriPositionOffset, chunkLength)
             }
         }
     }
@@ -907,7 +1178,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             )
             .setAudioProcessorChain(
                 DefaultAudioProcessorChain(
-                    emptyArray(),
+                    arrayOf(audioEffectsProcessor),
                     SilenceSkippingAudioProcessor(2_000_000, 0.01f, 2_000_000, 0, 256),
                     SonicAudioProcessor()
                 )
@@ -939,6 +1210,22 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         val sleepTimerMillisLeft: StateFlow<Long?>?
             get() = timerJob?.millisLeft
+
+        val stopAfterTrackRequested: StateFlow<Boolean>
+            get() = stopAfterTrackState
+
+        fun setStopAfterTrack(enabled: Boolean) {
+            stopAfterTrackState.value = enabled
+        }
+
+        fun consumeStopAfterTrack() {
+            if (stopAfterTrackState.value) {
+                stopAfterTrackState.value = false
+                timerJob?.cancel()
+                timerJob = null
+                player.pause()
+            }
+        }
 
         private var radioJob: Job? = null
 

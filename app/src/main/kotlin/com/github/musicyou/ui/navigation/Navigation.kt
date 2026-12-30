@@ -23,6 +23,7 @@ import com.github.musicyou.ui.screens.home.HomeAlbums
 import com.github.musicyou.ui.screens.home.HomeArtistList
 import com.github.musicyou.ui.screens.home.HomePlaylists
 import com.github.musicyou.ui.screens.home.HomeSongs
+import com.github.musicyou.ui.screens.importplaylist.ImportPlaylistScreen
 import com.github.musicyou.ui.screens.home.QuickPicks
 import com.github.musicyou.ui.screens.localplaylist.LocalPlaylistScreen
 import com.github.musicyou.ui.screens.playlist.PlaylistScreen
@@ -160,6 +161,9 @@ fun Navigation(
                 },
                 onPlaylistClick = { playlist ->
                     navController.navigate(route = Routes.LocalPlaylist(id = playlist.id))
+                },
+                onImportPlaylist = {
+                    navController.navigate(route = Routes.ImportPlaylist)
                 }
             )
         }
@@ -245,6 +249,17 @@ fun Navigation(
                 pop = popDestination,
                 onGoToAlbum = navigateToAlbum,
                 onGoToArtist = navigateToArtist
+            )
+        }
+
+        playerComposable(route = Routes.ImportPlaylist::class) {
+            ImportPlaylistScreen(
+                pop = popDestination,
+                onImported = { playlistId ->
+                    navController.navigate(route = Routes.LocalPlaylist(id = playlistId)) {
+                        popUpTo(route = Routes.ImportPlaylist) { inclusive = true }
+                    }
+                }
             )
         }
 

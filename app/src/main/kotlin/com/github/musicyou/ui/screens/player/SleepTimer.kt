@@ -112,6 +112,24 @@ fun SleepTimer(
 
         AlertDialog(
             onDismissRequest = onDismiss,
+            dismissButton = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    TextButton(
+                        onClick = {
+                            binder.setStopAfterTrack(true)
+                            onDismiss()
+                        }
+                    ) {
+                        Text(text = stringResource(id = R.string.stop_after_this_track))
+                    }
+
+                    TextButton(onClick = onDismiss) {
+                        Text(text = stringResource(id = R.string.cancel))
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -121,11 +139,6 @@ fun SleepTimer(
                     enabled = amount > 0
                 ) {
                     Text(text = stringResource(id = R.string.set))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(id = R.string.cancel))
                 }
             },
             title = {
