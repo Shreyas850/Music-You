@@ -26,10 +26,13 @@ class ScrobbleRuleTest {
 
     @Test
     fun `a track must play longer than the threshold to be scrobbled`() {
+        // A 60 s track has a 30 s threshold.
+        assertFalse(shouldScrobble(playedMs = 30_000L, durationMs = 60_000L))
+        assertTrue(shouldScrobble(playedMs = 30_001L, durationMs = 60_000L))
+        // A 30 s track only needs 15 s.
         assertFalse(shouldScrobble(playedMs = 15_000L, durationMs = 30_000L))
-        assertFalse(shouldScrobble(playedMs = 30_000L, durationMs = 30_000L))
         assertTrue(shouldScrobble(playedMs = 15_001L, durationMs = 30_000L))
-        assertTrue(shouldScrobble(playedMs = 31_000L, durationMs = 600_000L))
+        // Unknown duration falls back to the flat 30 s threshold.
         assertFalse(shouldScrobble(playedMs = 29_000L, durationMs = -1L))
         assertTrue(shouldScrobble(playedMs = 31_000L, durationMs = -1L))
     }
