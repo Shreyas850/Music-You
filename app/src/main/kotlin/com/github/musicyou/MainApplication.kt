@@ -17,12 +17,14 @@ import com.github.musicyou.enums.CoilDiskCacheMaxSize
 import com.github.musicyou.utils.coilDiskCacheMaxSizeKey
 import com.github.musicyou.utils.getEnum
 import com.github.musicyou.utils.preferences
-import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class MainApplication : Application(), SingletonImageLoader.Factory {
-    @OptIn(DelicateCoroutinesApi::class)
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         database = DatabaseInitializer.newInstance(context = applicationContext)
@@ -41,7 +43,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
 
-        GlobalScope.launch {
+        applicationScope.launch {
             if (Innertube.visitorData.isNullOrBlank()) Innertube.visitorData =
                 Innertube.visitorData().getOrNull()
         }

@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import com.github.musicyou.R
 import com.github.musicyou.utils.ProviderLastFm
 import com.github.musicyou.utils.ProviderListenBrainz
-import com.github.musicyou.utils.Scrobbling
 import com.github.musicyou.utils.preferences
 import com.github.musicyou.utils.scrobbleEnabledKey
 import com.github.musicyou.utils.scrobbleLastFmApiKeyKey

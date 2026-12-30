@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,8 +67,8 @@ import com.github.musicyou.utils.playerGesturesEnabledKey
 import com.github.musicyou.utils.rememberPreference
 import com.github.musicyou.utils.thumbnail
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.runBlocking
 import me.saket.swipe.SwipeAction
 import me.saket.swipe.SwipeableActionsBox
 
@@ -96,13 +97,20 @@ fun Thumbnail(
         it to (it - 64.dp).px
     }
 
+    val scope = rememberCoroutineScope()
+
     val retry = {
         when (error?.cause?.cause) {
             is VideoIdMismatchException -> {
-                runBlocking {
-                    Innertube.visitorData = Innertube.visitorData().getOrNull()
+                // The retry runs from a click/dismiss callback on the main thread, and the
+                // visitor-data refresh is a network round-trip: do it off the main thread
+                // instead of blocking the UI with runBlocking.
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        Innertube.visitorData = Innertube.visitorData().getOrNull()
+                    }
+                    player.prepare()
                 }
-                player.prepare()
             }
 
             is UnplayableException -> {

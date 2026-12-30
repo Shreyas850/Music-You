@@ -170,13 +170,14 @@ fun ArtistScreen(
                                 )
                             } ?: artistPage
                                 .songsEndpoint
-                                ?.takeIf { it.browseId != null }
                                 ?.let { endpoint ->
-                                    Innertube.itemsPage(
-                                        browseId = endpoint.browseId!!,
-                                        params = endpoint.params,
-                                        fromMusicResponsiveListItemRenderer = Innertube.SongItem::from,
-                                    )
+                                    endpoint.browseId?.let { browseId ->
+                                        Innertube.itemsPage(
+                                            browseId = browseId,
+                                            params = endpoint.params,
+                                            fromMusicResponsiveListItemRenderer = Innertube.SongItem::from,
+                                        )
+                                    }
                                 }
                             ?: Result.success(
                                 Innertube.ItemsPage(
@@ -223,13 +224,14 @@ fun ArtistScreen(
                             )
                         } ?: artistPage
                             .albumsEndpoint
-                            ?.takeIf { it.browseId != null }
                             ?.let { endpoint ->
-                                Innertube.itemsPage(
-                                    browseId = endpoint.browseId!!,
-                                    params = endpoint.params,
-                                    fromMusicTwoRowItemRenderer = Innertube.AlbumItem::from,
-                                )
+                                endpoint.browseId?.let { browseId ->
+                                    Innertube.itemsPage(
+                                        browseId = browseId,
+                                        params = endpoint.params,
+                                        fromMusicTwoRowItemRenderer = Innertube.AlbumItem::from,
+                                    )
+                                }
                             }
                         ?: Result.success(
                             Innertube.ItemsPage(
@@ -262,13 +264,14 @@ fun ArtistScreen(
                             )
                         } ?: artistPage
                             .singlesEndpoint
-                            ?.takeIf { it.browseId != null }
                             ?.let { endpoint ->
-                                Innertube.itemsPage(
-                                    browseId = endpoint.browseId!!,
-                                    params = endpoint.params,
-                                    fromMusicTwoRowItemRenderer = Innertube.AlbumItem::from,
-                                )
+                                endpoint.browseId?.let { browseId ->
+                                    Innertube.itemsPage(
+                                        browseId = browseId,
+                                        params = endpoint.params,
+                                        fromMusicTwoRowItemRenderer = Innertube.AlbumItem::from,
+                                    )
+                                }
                             }
                         ?: Result.success(
                             Innertube.ItemsPage(

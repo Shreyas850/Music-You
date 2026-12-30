@@ -83,7 +83,6 @@
 <string name="artist">Sanatçı</string>
 <string name="show_unsynchronized_lyrics">Eşzamanlı olmayan sözleri göster</string>
 <string name="show_synchronized_lyrics">Eşzamanlı sözleri göster</string>
-<string name="provided_by_kugou">kugou.com tarafından sağlanır</string>
 <string name="edit_lyrics">Sözleri düzenle</string>
 <string name="search_lyrics_online">Sözleri çevrimiçi ara</string>
 
@@ -217,11 +216,9 @@
     <string name="import_playlist_failed">Çalma listesi içe aktarılamadı</string>
     <string name="equalizer_preset">Ön ayarlar</string>
     <string name="equalizer_preset_rock">Rock</string>
-    <string name="scrobbling_service">Hizmet</string>
     <string name="crossfade_seconds">%d sn</string>
     <string name="equalizer_preset_loudness">Yükseklik</string>
     <string name="audio_section">Ses</string>
-    <string name="built_in_equalizer_on">Açık</string>
     <string name="equalizer_preset_bass_boost">Bas güçlendirme</string>
     <string name="crossfade">Çapraz geçiş</string>
     <string name="lyrics_provider_youtube_music">YouTube Music</string>
@@ -268,4 +265,9 @@
     <string name="import_playlist_result">%2$d parçanın %1$d tanesi içe aktarıldı</string>
     <string name="equalizer_preset_treble_reducer">Tiz azaltma</string>
     <string name="equalizer_reset">Ekolayzeri sıfırla</string>
+    <string name="app_name" translatable="false">Music You</string>
+    <string name="android_auto" translatable="false">Android Auto</string>
+    <string name="github" translatable="false">GitHub</string>
+    <string name="id" translatable="false">Id</string>
+    <string name="itag" translatable="false">Itag</string>
 </resources>

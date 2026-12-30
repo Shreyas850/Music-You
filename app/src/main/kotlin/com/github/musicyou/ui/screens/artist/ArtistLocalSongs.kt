@@ -76,7 +76,7 @@ fun ArtistLocalSongs(
                 secondaryButton = ActionInfo(
                     enabled = !songs.isNullOrEmpty(),
                     onClick = {
-                        binder?.player?.enqueue(songs!!.map(Song::asMediaItem))
+                        songs?.let { binder?.player?.enqueue(it.map(Song::asMediaItem)) }
                     },
                     icon = Icons.AutoMirrored.Outlined.PlaylistPlay,
                     description = R.string.enqueue

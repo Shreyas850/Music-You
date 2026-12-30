@@ -84,7 +84,6 @@
     <string name="artist">Artist</string>
     <string name="show_unsynchronized_lyrics">Show unsynchronized lyrics</string>
     <string name="show_synchronized_lyrics">Show synchronized lyrics</string>
-    <string name="provided_by_kugou">Provided by kugou.com</string>
     <string name="edit_lyrics">Edit lyrics</string>
     <string name="search_lyrics_online">Search lyrics online</string>
     <plurals name="number_of_songs">
@@ -225,7 +224,6 @@
     <string name="audio_section">Audio</string>
     <string name="playback_section">Playback</string>
     <string name="built_in_equalizer_description">10-band graphic equalizer with presets</string>
-    <string name="built_in_equalizer_on">On</string>
     <string name="system_equalizer">System equalizer</string>
     <string name="off">Off</string>
     <string name="crossfade">Crossfade</string>
@@ -261,7 +259,6 @@
     <string name="scrobbling_description">Scrobble your listens to ListenBrainz or Last.fm</string>
     <string name="scrobbling_enabled">Enable scrobbling</string>
     <string name="scrobbling_enabled_description">Submit listens when a track finishes playing</string>
-    <string name="scrobbling_service">Service</string>
     <string name="scrobbling_connected">Scrobbling connected</string>
     <string name="scrobbling_connected_to">Connected to %s</string>
     <string name="scrobbling_failed">Could not connect</string>

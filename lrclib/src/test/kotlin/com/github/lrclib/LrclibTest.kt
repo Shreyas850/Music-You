@@ -23,6 +23,17 @@ class LrclibTest {
     )
 
     @Test
+    fun `user agent identifies the client with a version and project url`() {
+        // LRCLIB requires a descriptive User-Agent of the form `AppName/Version (URL)`.
+        val regex = Regex("^Music You/\\d+\\.\\d+\\.\\d+ \\(https://\\S+\\)$")
+        assertTrue(
+            "unexpected User-Agent: ${Lrclib.USER_AGENT}",
+            regex.matches(Lrclib.USER_AGENT)
+        )
+        assertTrue(Lrclib.USER_AGENT.contains(Lrclib.VERSION))
+    }
+
+    @Test
     fun `blank synced lyrics are dropped but plain lyrics survive`() {
         val lyrics = record(syncedLyrics = "   ").toLyrics()
         assertNull(lyrics.synced)

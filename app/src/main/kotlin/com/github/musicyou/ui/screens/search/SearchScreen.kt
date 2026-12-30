@@ -103,7 +103,12 @@ fun SearchScreen(
 
             if (!context.preferences.getBoolean(pauseSearchHistoryKey, false)) {
                 database.query {
-                    database.insert(SearchQuery(query = query))
+                    // SearchQuery.query is unique and the history is ordered by id DESC, so
+                    // bump an existing entry to the top instead of leaving a duplicate row.
+                    if (database.insert(SearchQuery(query = query)) == -1L) {
+                        database.deleteQuery(query)
+                        database.insert(SearchQuery(query = query))
+                    }
                 }
             }
         }

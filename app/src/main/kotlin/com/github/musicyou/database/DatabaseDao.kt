@@ -123,6 +123,9 @@ interface DatabaseDao {
     @Query("DELETE FROM SearchQuery")
     fun clearQueries()
 
+    @Query("DELETE FROM SearchQuery WHERE `query` = :query")
+    fun deleteQuery(query: String)
+
     @Query("SELECT * FROM Song WHERE id = :id")
     fun song(id: String): Flow<Song?>
 
@@ -350,8 +353,8 @@ interface DatabaseDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(format: Format)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(searchQuery: SearchQuery)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insert(searchQuery: SearchQuery): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(playlist: Playlist): Long
@@ -384,7 +387,9 @@ interface DatabaseDao {
     fun insert(mediaItem: MediaItem, block: (Song) -> Song = { it }) {
         val song = Song(
             id = mediaItem.mediaId,
-            title = mediaItem.mediaMetadata.title!!.toString(),
+            // MediaMetadata.title is nullable; a null title used to crash with NPE on
+            // insertion. Fall back to the media id so the row is still usable.
+            title = mediaItem.mediaMetadata.title?.toString() ?: mediaItem.mediaId,
             artistsText = mediaItem.mediaMetadata.artist?.toString(),
             durationText = mediaItem.mediaMetadata.extras?.getString("durationText"),
             thumbnailUrl = mediaItem.mediaMetadata.artworkUri?.toString()

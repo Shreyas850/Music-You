@@ -133,7 +133,7 @@ class AudioEffectsProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
-    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
     override fun onFlush() {
         // Biquad delay lines persist across a flush: they only hold a few samples and clearing
         // them would introduce a click when the user seeks or the next track starts.

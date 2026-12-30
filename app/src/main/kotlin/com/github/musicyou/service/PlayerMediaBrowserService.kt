@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.ServiceConnection
 import android.media.session.MediaSession
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Process
@@ -29,7 +30,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import android.media.MediaDescription as BrowserMediaDescription
 import android.media.browse.MediaBrowser.MediaItem as BrowserMediaItem
@@ -76,45 +76,45 @@ class PlayerMediaBrowserService : MediaBrowserService(), ServiceConnection {
     }
 
     override fun onLoadChildren(parentId: String, result: Result<MutableList<BrowserMediaItem>>) {
-        runBlocking(Dispatchers.IO) {
-            result.sendResult(
-                when (parentId) {
-                    MediaId.ROOT -> mutableListOf(
-                        songsBrowserMediaItem,
-                        playlistsBrowserMediaItem,
-                        albumsBrowserMediaItem
-                    )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) result.detach()
+        coroutineScope.launch {
+            val children = when (parentId) {
+                MediaId.ROOT -> mutableListOf(
+                    songsBrowserMediaItem,
+                    playlistsBrowserMediaItem,
+                    albumsBrowserMediaItem
+                )
 
-                    MediaId.SONGS -> database
-                        .songsByPlayTimeDesc()
-                        .first()
-                        .take(30)
-                        .also { lastSongs = it }
-                        .map { it.asBrowserMediaItem }
-                        .toMutableList()
-                        .apply {
-                            if (isNotEmpty()) add(0, shuffleBrowserMediaItem)
-                        }
+                MediaId.SONGS -> database
+                    .songsByPlayTimeDesc()
+                    .first()
+                    .take(30)
+                    .also { lastSongs = it }
+                    .map { it.asBrowserMediaItem }
+                    .toMutableList()
+                    .apply {
+                        if (isNotEmpty()) add(0, shuffleBrowserMediaItem)
+                    }
 
-                    MediaId.PLAYLISTS -> database
-                        .playlistPreviewsByDateAddedDesc()
-                        .first()
-                        .map { it.asBrowserMediaItem }
-                        .toMutableList()
-                        .apply {
-                            add(0, favoritesBrowserMediaItem)
-                            add(1, offlineBrowserMediaItem)
-                        }
+                MediaId.PLAYLISTS -> database
+                    .playlistPreviewsByDateAddedDesc()
+                    .first()
+                    .map { it.asBrowserMediaItem }
+                    .toMutableList()
+                    .apply {
+                        add(0, favoritesBrowserMediaItem)
+                        add(1, offlineBrowserMediaItem)
+                    }
 
-                    MediaId.ALBUMS -> database
-                        .albumsByRowIdDesc()
-                        .first()
-                        .map { it.asBrowserMediaItem }
-                        .toMutableList()
+                MediaId.ALBUMS -> database
+                    .albumsByRowIdDesc()
+                    .first()
+                    .map { it.asBrowserMediaItem }
+                    .toMutableList()
 
-                    else -> mutableListOf()
-                }
-            )
+                else -> mutableListOf()
+            }
+            result.sendResult(children)
         }
     }
 

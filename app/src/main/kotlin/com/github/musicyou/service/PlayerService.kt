@@ -121,7 +121,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -205,6 +204,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var transitionRequestedAt: Long = 0L
     private var pendingInitialSpeedRestore = 0
     private var prefetchedMediaId: String? = null
+    private var prefetchFailedMediaId: String? = null
     private var prefetchFailedAt: Long = 0L
     private var isProcessingRadio = false
 
@@ -608,30 +608,40 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             if (queuedSong.isEmpty()) return@query
 
             val index = queuedSong.indexOfFirst { it.position != null }.coerceAtLeast(0)
-
+            val mediaItems = queuedSong.map { mediaItem ->
+                mediaItem.mediaItem.buildUpon()
+                    .setUri(mediaItem.mediaItem.mediaId)
+                    .setCustomCacheKey(mediaItem.mediaItem.mediaId)
+                    .build().apply {
+                        mediaMetadata.extras?.putBoolean("isFromPersistentQueue", true)
+                    }
+            }
+            val position = queuedSong[index].position ?: C.TIME_UNSET
             val savedPosition = preferences.getLong("lastPlaybackPositionMs", C.TIME_UNSET)
 
-            runBlocking(Dispatchers.Main) {
-                player.setMediaItems(
-                    queuedSong.map { mediaItem ->
-                        mediaItem.mediaItem.buildUpon()
-                            .setUri(mediaItem.mediaItem.mediaId)
-                            .setCustomCacheKey(mediaItem.mediaItem.mediaId)
-                            .build().apply {
-                                mediaMetadata.extras?.putBoolean("isFromPersistentQueue", true)
-                            }
-                    },
-                    index,
-                    queuedSong[index].position ?: C.TIME_UNSET
-                )
-                if (savedPosition != C.TIME_UNSET) player.seekTo(index, savedPosition)
-                player.prepare()
-
-                isNotificationStarted = true
-                startForegroundService(this@PlayerService, intent<PlayerService>())
-                startForeground(NOTIFICATION_ID, notification())
+            // Player/SDK calls have to run on the main thread, but blocking the Room query
+            // executor on the main looper with runBlocking(Dispatchers.Main) invited the
+            // very ANR/dropped-frame pattern the executor was meant to avoid: hand the work
+            // back to the main thread instead.
+            coroutineScope.launch(Dispatchers.Main.immediate) {
+                applyRestoredQueue(mediaItems, index, position, savedPosition)
             }
         }
+    }
+
+    private fun applyRestoredQueue(
+        mediaItems: List<MediaItem>,
+        index: Int,
+        position: Long,
+        savedPosition: Long
+    ) {
+        player.setMediaItems(mediaItems, index, position)
+        if (savedPosition != C.TIME_UNSET) player.seekTo(index, savedPosition)
+        player.prepare()
+
+        isNotificationStarted = true
+        startForegroundService(this@PlayerService, intent<PlayerService>())
+        startForeground(NOTIFICATION_ID, notification())
     }
 
     private fun maybeNormalizeVolume() {
@@ -915,8 +925,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         if (mediaId.isBlank() || prefetchedMediaId == mediaId) return
 
         // A lookup for this item failed recently: do not hammer the API every tick, retry after
-        // a backoff instead (the old code reset the guard immediately and retried twice a second).
-        if (mediaId == prefetchedMediaId && System.currentTimeMillis() - prefetchFailedAt < PREFETCH_RETRY_BACKOFF_MS) {
+        // the backoff instead (the guard above alone would retry on every position tick).
+        if (mediaId == prefetchFailedMediaId &&
+            System.currentTimeMillis() - prefetchFailedAt < PREFETCH_RETRY_BACKOFF_MS
+        ) {
             return
         }
 
@@ -929,8 +941,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             val url = format?.url
 
             if (status != "OK" || url == null) {
-                // Allow a later tick to retry the lookup after the backoff window.
+                // Allow a later tick to retry the lookup, but only after the backoff window.
+                prefetchFailedMediaId = mediaId
                 prefetchFailedAt = System.currentTimeMillis()
+                prefetchedMediaId = null
                 return@launch
             }
 
