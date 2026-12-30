@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DownloadForOffline
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +44,8 @@ fun HomePlaylists(
     openSearch: () -> Unit,
     openSettings: () -> Unit,
     onBuiltInPlaylist: (Int) -> Unit,
-    onPlaylistClick: (Playlist) -> Unit
+    onPlaylistClick: (Playlist) -> Unit,
+    onImportPlaylist: () -> Unit = {}
 ) {
     val playerPadding = LocalPlayerPadding.current
 
@@ -126,6 +128,14 @@ fun HomePlaylists(
                     icon = Icons.Default.Add,
                     name = stringResource(id = R.string.new_playlist),
                     onClick = { isCreatingANewPlaylist = true }
+                )
+            }
+
+            item(key = "import") {
+                BuiltInPlaylistItem(
+                    icon = Icons.Outlined.Download,
+                    name = stringResource(id = R.string.import_playlist),
+                    onClick = onImportPlaylist
                 )
             }
 
