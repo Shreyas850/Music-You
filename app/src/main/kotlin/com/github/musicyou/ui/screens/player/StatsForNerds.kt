@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -207,6 +208,8 @@ fun StatsForNerds(
                     }
                 }
 
+                AudioPipelineReadout()
+
                 Button(
                     onClick = { binder.cache.removeResource(mediaId) }
                 ) {
@@ -222,4 +225,47 @@ fun StatsForNerds(
             }
         }
     )
+}
+/** Live readout of the user's DSP settings (EQ preset, crossfade, speed/pitch). */
+@Composable
+private fun AudioPipelineReadout() {
+    val equalizer by com.github.musicyou.audio.AudioEffectsStore.equalizer.collectAsState()
+    val tuning by com.github.musicyou.audio.AudioEffectsStore.tuning.collectAsState()
+
+    val entries = buildList {
+        add(stringResource(id = R.string.equalizer) to if (equalizer.enabled) {
+            equalizer.preset.name
+        } else {
+            stringResource(id = R.string.off)
+        })
+        add(
+            stringResource(id = R.string.bass_boost) to
+                    "%.0f dB".format(equalizer.bassBoostDb)
+        )
+        add(
+            stringResource(id = R.string.crossfade) to if (tuning.crossfadeMs > 0L) {
+                stringResource(id = R.string.crossfade_seconds, (tuning.crossfadeMs / 1000L).toInt())
+            } else {
+                stringResource(id = R.string.off)
+            }
+        )
+        add(
+            stringResource(id = R.string.playback_speed) to
+                    "%.2fx · pitch %.2f".format(tuning.speed, tuning.pitch)
+        )
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(horizontalAlignment = Alignment.End) {
+            entries.forEach { (label, _) ->
+                Text(text = label, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Column {
+            entries.forEach { (_, value) ->
+                Text(text = value, maxLines = 1)
+            }
+        }
+    }
 }

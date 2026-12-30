@@ -25,6 +25,8 @@ import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,13 +42,20 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.github.innertube.Innertube
 import com.github.innertube.requests.visitorData
 import com.github.musicyou.LocalPlayerServiceBinder
 import com.github.musicyou.database
 import com.github.musicyou.service.UnplayableException
 import com.github.musicyou.service.VideoIdMismatchException
+import androidx.compose.ui.platform.LocalContext
+import com.github.musicyou.ui.styling.AlbumArtThemeState
 import com.github.musicyou.ui.styling.Dimensions
+import com.github.musicyou.ui.styling.extractAlbumArtColors
 import com.github.musicyou.ui.styling.px
 import com.github.musicyou.utils.DisposableListener
 import com.github.musicyou.utils.currentWindow
@@ -128,6 +137,33 @@ fun Thumbnail(
     }
 
     val window = nullableWindow ?: return
+    val context = LocalContext.current
+
+    // Sync the app palette with the artwork of the song that is about to play.
+    LaunchedEffect(window.mediaItem.mediaMetadata.artworkUri) {
+        val artworkUri = window.mediaItem.mediaMetadata.artworkUri
+        if (artworkUri == null) {
+            AlbumArtThemeState.update(null)
+            return@LaunchedEffect
+        }
+
+        context.imageLoader.enqueue(
+            ImageRequest.Builder(context)
+                .data(artworkUri.thumbnail(96))
+                .allowHardware(false)
+                .listener(
+                    onSuccess = { _, result ->
+                        AlbumArtThemeState.update(extractAlbumArtColors(result.image.toBitmap()))
+                    },
+                    onError = { _, _ -> }
+                )
+                .build()
+        )
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { AlbumArtThemeState.update(null) }
+    }
 
     AnimatedContent(
         targetState = window,

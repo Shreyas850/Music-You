@@ -1,6 +1,8 @@
 package com.github.musicyou
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -9,6 +11,7 @@ import coil3.disk.directory
 import coil3.request.crossfade
 import com.github.innertube.Innertube
 import com.github.innertube.requests.visitorData
+import com.github.musicyou.audio.AudioEffectsStore
 import com.github.musicyou.database.DatabaseInitializer
 import com.github.musicyou.enums.CoilDiskCacheMaxSize
 import com.github.musicyou.utils.coilDiskCacheMaxSizeKey
@@ -23,6 +26,20 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         database = DatabaseInitializer.newInstance(context = applicationContext)
+        AudioEffectsStore.attach(applicationContext)
+
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                AudioEffectsStore.attach(activity.applicationContext)
+            }
+
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
 
         GlobalScope.launch {
             if (Innertube.visitorData.isNullOrBlank()) Innertube.visitorData =

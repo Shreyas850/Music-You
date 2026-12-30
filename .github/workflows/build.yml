@@ -1,0 +1,65 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Assemble debug
+        id: assemble
+        shell: bash
+        run: |
+          set +e
+          ./gradlew assembleDebug --no-daemon --console=plain > /tmp/build.log 2>&1
+          rc=$?
+          sed -i 's/\x1b\[[0-9;]*[a-zA-Z]//g' /tmp/build.log
+          {
+            grep -E '^(e: |w: |FAILURE|BUILD (SUCCESSFUL|FAILED)|What went wrong|> Task .* FAILED|\* What went wrong)' /tmp/build.log
+            grep -E 'Unresolved reference|Type mismatch|No value passed|Cannot access|Overload resolution ambiguity|Only safe|expected type|error:' /tmp/build.log
+            grep -A 6 'What went wrong' /tmp/build.log
+          } | awk '!seen[$0]++' > /tmp/errors.txt
+          {
+            echo '## Build log excerpt'
+            echo '```'
+            tail -120 /tmp/build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -ne 0 ]; then
+            echo "Gradle exited with $rc"
+            head -40 /tmp/errors.txt | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit $rc
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: music-you-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn

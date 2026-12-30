@@ -356,6 +356,9 @@ interface DatabaseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(playlist: Playlist): Long
 
+    @Query("SELECT id FROM Playlist WHERE name = :name ORDER BY id DESC LIMIT 1")
+    fun playlistIdByName(name: String): Long?
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(songPlaylistMap: SongPlaylistMap): Long
 

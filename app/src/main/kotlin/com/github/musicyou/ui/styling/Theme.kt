@@ -92,7 +92,13 @@ fun AppTheme(
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    val artColors = AlbumArtThemeState.colors.value
+
     val colorScheme = when {
+        // Album artwork drives the palette while a song is playing (Material You + artwork color),
+        // falling back to the system dynamic colors and finally to the built-in schemes.
+        artColors != null -> albumArtColorScheme(artColors, darkTheme)
+
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

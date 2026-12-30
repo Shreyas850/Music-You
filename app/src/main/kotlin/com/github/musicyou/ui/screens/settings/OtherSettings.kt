@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Battery0Bar
 import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Stars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +41,10 @@ import com.github.musicyou.utils.isAtLeastAndroid12
 import com.github.musicyou.utils.isIgnoringBatteryOptimizations
 import com.github.musicyou.utils.isInvincibilityEnabledKey
 import com.github.musicyou.utils.rememberPreference
+import com.github.musicyou.utils.scrobbleEnabledKey
+import com.github.musicyou.utils.scrobbleProviderKey
+import com.github.musicyou.utils.ProviderLastFm
+import com.github.musicyou.utils.ProviderListenBrainz
 import com.github.musicyou.utils.toast
 
 @SuppressLint("BatteryLife")
@@ -69,6 +74,13 @@ fun OtherSettings() {
     }
 
     var isInvincibilityEnabled by rememberPreference(isInvincibilityEnabledKey, false)
+    var scrobbleEnabled by rememberPreference(scrobbleEnabledKey, false)
+    val scrobbleProvider by rememberPreference(scrobbleProviderKey, ProviderListenBrainz)
+    var isShowingScrobblingDialog by remember { mutableStateOf(false) }
+
+    if (isShowingScrobblingDialog) {
+        ScrobblingDialog(onDismiss = { isShowingScrobblingDialog = false })
+    }
     var isIgnoringBatteryOptimizations by remember { mutableStateOf(context.isIgnoringBatteryOptimizations) }
     val activityResultLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -90,6 +102,39 @@ fun OtherSettings() {
         )
 
         SettingsInformation(text = stringResource(id = R.string.android_auto_information))
+
+        Spacer(modifier = Modifier.height(Dimensions.spacer))
+
+        Text(
+            text = stringResource(id = R.string.scrobbling),
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 4.dp),
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge
+        )
+
+        SettingsEntry(
+            title = stringResource(id = R.string.scrobbling),
+            text = if (scrobbleEnabled) {
+                stringResource(
+                    id = R.string.scrobbling_connected_to,
+                    if (scrobbleProvider == ProviderLastFm) "Last.fm" else "ListenBrainz"
+                )
+            } else {
+                stringResource(id = R.string.scrobbling_description)
+            },
+            icon = Icons.Outlined.MusicNote,
+            onClick = { isShowingScrobblingDialog = true }
+        )
+
+        SwitchSettingEntry(
+            title = stringResource(id = R.string.scrobbling_enabled),
+            text = stringResource(id = R.string.scrobbling_enabled_description),
+            icon = Icons.Outlined.MusicNote,
+            isChecked = scrobbleEnabled,
+            onCheckedChange = { scrobbleEnabled = it }
+        )
 
         Spacer(modifier = Modifier.height(Dimensions.spacer))
 
