@@ -41,7 +41,7 @@ object Diagnostics {
         }
     }
 
-    fun recordError(context: Context, error: Throwable) {
+    fun recordThrowable(context: Context, error: Throwable) {
         runCatching {
             recordError(
                 context,
@@ -177,7 +177,6 @@ object Diagnostics {
         PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED -> "DRM_PROVISIONING_FAILED"
         PlaybackException.ERROR_CODE_DRM_CONTENT_ERROR -> "DRM_CONTENT_ERROR"
         PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED -> "DRM_LICENSE_ACQUISITION_FAILED"
-        PlaybackException.ERROR_CODE_DRM_DISPOSAL -> "DRM_DISPOSAL"
         PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED -> "DRM_LICENSE_EXPIRED"
         else -> "UNKNOWN($code)"
     }
