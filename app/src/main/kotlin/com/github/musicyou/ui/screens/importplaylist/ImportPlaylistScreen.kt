@@ -50,6 +50,8 @@ fun ImportPlaylistScreen(
     onImported: (Long) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val resultTemplate = stringResource(R.string.import_playlist_result)
+    val failedMessage = stringResource(R.string.import_playlist_failed)
     val scope = rememberCoroutineScope()
     val playerPadding = LocalPlayerPadding.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -80,8 +82,9 @@ fun ImportPlaylistScreen(
             result
                 .onSuccess { importResult ->
                     context.toast(
-                        context.getString(
-                            R.string.import_playlist_result,
+                        String.format(
+                            java.util.Locale.getDefault(),
+                            resultTemplate,
                             importResult.matched,
                             importResult.total
                         )
@@ -90,7 +93,7 @@ fun ImportPlaylistScreen(
                 }
                 .onFailure { error ->
                     progressText = null
-                    context.toast(error.message ?: context.getString(R.string.import_playlist_failed))
+                    context.toast(error.message ?: failedMessage)
                 }
         }
     }

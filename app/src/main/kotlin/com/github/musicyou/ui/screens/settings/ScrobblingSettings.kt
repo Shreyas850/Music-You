@@ -43,6 +43,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun ScrobblingDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val connectedMessage = stringResource(R.string.scrobbling_connected)
+    val failedMessage = stringResource(R.string.scrobbling_failed)
     val scope = rememberCoroutineScope()
     val preferences = context.preferences
 
@@ -110,12 +112,12 @@ fun ScrobblingDialog(onDismiss: () -> Unit) {
             result.fold(
                 onSuccess = {
                     preferences.edit().putBoolean(scrobbleEnabledKey, true).apply()
-                    context.toast(context.getString(R.string.scrobbling_connected))
+                    context.toast(connectedMessage)
                     onDismiss()
                 },
                 onFailure = {
                     preferences.edit().putBoolean(scrobbleEnabledKey, false).apply()
-                    context.toast(it.message ?: context.getString(R.string.scrobbling_failed))
+                    context.toast(it.message ?: failedMessage)
                 }
             )
             isTesting = false
