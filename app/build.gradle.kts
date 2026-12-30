@@ -12,7 +12,7 @@ android {
     defaultConfig {
         applicationId = "com.github.musicyou"
         minSdk = 23
-        versionCode = 21
+        versionCode = 22
         versionName = "1.2.4"
     }
 

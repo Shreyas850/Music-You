@@ -193,6 +193,7 @@
     <string name="copied">Copiato</string>
     <string name="diagnostics">Diagnostica</string>
     <string name="diagnostics_summary">Info sul dispositivo e ultimo errore di riproduzione</string>
+    <string name="diagnostics_loading">Creazione del report…</string>
     <string name="error_log">Error log</string>
     <string name="featured_on">Featured on</string>
     <string name="fans_might_also_like">Fans might also like</string>

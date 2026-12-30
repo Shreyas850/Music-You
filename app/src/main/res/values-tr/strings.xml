@@ -194,6 +194,7 @@
 <string name="copied">Kopyalandı</string>
 <string name="diagnostics">Tanılama</string>
 <string name="diagnostics_summary">Cihaz bilgileri ve son oynatma hatası</string>
+<string name="diagnostics_loading">Rapor oluşturuluyor…</string>
 <string name="error_log">Hata günlüğü</string>
 <string name="featured_on">Bulunduğu listeler</string>
 <string name="fans_might_also_like">Benzer sanatçılar</string>

@@ -1,64 +1,83 @@
 package com.github.lrclib
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LrclibTest {
-    private class Record(
-        val id: Long = 0,
-        val trackName: String? = null,
-        val artistName: String? = null,
-        val duration: Double? = null,
-        val instrumental: Boolean = false,
-        val plainLyrics: String? = null,
-        val syncedLyrics: String? = null,
-    ) {
-        fun toLyrics() = Lrclib.Lyrics(
-            synced = syncedLyrics?.takeIf { it.isNotBlank() },
-            plain = plainLyrics?.takeIf { it.isNotBlank() },
-            instrumental = instrumental
-        )
+    private fun record(
+        trackName: String? = "One More Time",
+        artistName: String? = "Daft Punk",
+        duration: Double? = 320.0,
+        instrumental: Boolean = false,
+        plainLyrics: String? = "plain",
+        syncedLyrics: String? = "synced"
+    ) = Lrclib.Record(
+        trackName = trackName,
+        artistName = artistName,
+        duration = duration,
+        instrumental = instrumental,
+        plainLyrics = plainLyrics,
+        syncedLyrics = syncedLyrics
+    )
+
+    @Test
+    fun `blank synced lyrics are dropped but plain lyrics survive`() {
+        val lyrics = record(syncedLyrics = "   ").toLyrics()
+        assertNull(lyrics.synced)
+        assertEquals("plain", lyrics.plain)
     }
 
     @Test
-    fun `blank synced lyrics are treated as absent`() {
-        val lyrics = Record(plainLyrics = "hello", syncedLyrics = "   ").toLyrics()
-        assertTrue(lyrics.synced == null)
-        assertEquals("hello", lyrics.plain)
-    }
-
-    @Test
-    fun `instrumental records are preserved`() {
-        val lyrics = Record(instrumental = true).toLyrics()
+    fun `instrumental records are kept with no text`() {
+        val lyrics = record(instrumental = true, plainLyrics = null, syncedLyrics = null).toLyrics()
         assertTrue(lyrics.instrumental)
-        assertTrue(lyrics.plain == null)
+        assertNull(lyrics.plain)
+        assertNull(lyrics.synced)
     }
 
     @Test
-    fun `prefers records whose title and artist match the request`() {
-        val artist = "Daft Punk"
-        val title = "One More Time"
+    fun `rank prefers the record whose title and artist match the request`() {
         val records = listOf(
-            Record(trackName = "Unrelated", artistName = "Someone"),
-            Record(trackName = "One More Time", artistName = "Daft Punk"),
-            Record(trackName = "One More Time (Live)", artistName = "Tribute Band")
+            record(trackName = "Unrelated", artistName = "Someone Else"),
+            record(trackName = "One More Time", artistName = "Daft Punk"),
+            record(trackName = "One More Time (Live)", artistName = "Tribute Band")
         )
 
-        val artistLower = artist.lowercase()
-        val titleLower = title.lowercase()
-        val best = records
-            .sortedByDescending { record ->
-                val recordTitle = record.trackName?.lowercase().orEmpty()
-                val recordArtist = record.artistName?.lowercase().orEmpty()
-                var score = 0
-                if (recordTitle.contains(titleLower) || titleLower.contains(recordTitle)) score += 2
-                if (recordArtist.contains(artistLower) || artistLower.contains(recordArtist)) score += 1
-                score
-            }
-            .first()
+        val ranked = Lrclib.rank(records, artist = "Daft Punk", title = "One More Time", durationSeconds = 320)
 
-        assertEquals("Daft Punk", best.artistName)
-        assertEquals("One More Time", best.trackName)
+        assertEquals("Daft Punk", ranked.first().artistName)
+        assertEquals("One More Time", ranked.first().trackName)
+    }
+
+    @Test
+    fun `rank uses the closest duration to break a title and artist tie`() {
+        val records = listOf(
+            record(duration = 200.0),
+            record(duration = 320.0),
+            record(duration = 500.0)
+        )
+
+        val ranked = Lrclib.rank(records, artist = "Daft Punk", title = "One More Time", durationSeconds = 318)
+
+        assertEquals(320.0, ranked.first().duration!!, 0.0)
+    }
+
+    @Test
+    fun `rank drops records without any lyrics`() {
+        val empty = record(plainLyrics = null, syncedLyrics = null)
+        val withLyrics = record()
+        val ranked = Lrclib.rank(listOf(empty, withLyrics), "Daft Punk", "One More Time", 320)
+
+        assertEquals(1, ranked.size)
+        assertEquals("plain", ranked.first().plainLyrics)
+    }
+
+    @Test
+    fun `rank still returns matches when the duration is unknown`() {
+        val records = listOf(record(duration = null), record(duration = 320.0))
+        val ranked = Lrclib.rank(records, "Daft Punk", "One More Time", durationSeconds = 0)
+        assertEquals(2, ranked.size)
     }
 }

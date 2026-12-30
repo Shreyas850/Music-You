@@ -57,7 +57,7 @@ object Lrclib {
     )
 
     @Serializable
-    private data class Record(
+    internal data class Record(
         val id: Long = 0,
         val trackName: String? = null,
         val artistName: String? = null,
@@ -72,6 +72,39 @@ object Lrclib {
             plain = plainLyrics?.takeIf { it.isNotBlank() },
             instrumental = instrumental
         )
+    }
+
+    /**
+     * Ranks search hits for a request. Kept internal so it can be unit tested without HTTP:
+     * the `/api/search` fallback depends on "best title/artist match first, then closest
+     * duration", and that ordering is the only thing that decides which lyrics a user gets.
+     */
+    internal fun rank(
+        records: List<Record>,
+        artist: String,
+        title: String,
+        durationSeconds: Long
+    ): List<Record> {
+        val titleLower = title.lowercase()
+        val artistLower = artist.lowercase()
+        return records
+            .filter { it.syncedLyrics != null || it.plainLyrics != null || it.instrumental }
+            .sortedWith(
+                compareByDescending<Record> { record ->
+                    val recordTitle = record.trackName?.lowercase().orEmpty()
+                    val recordArtist = record.artistName?.lowercase().orEmpty()
+                    var score = 0
+                    if (recordTitle.contains(titleLower) || titleLower.contains(recordTitle)) score += 2
+                    if (recordArtist.contains(artistLower) || artistLower.contains(recordArtist)) score += 1
+                    score
+                }.thenBy { record ->
+                    if (durationSeconds > 0 && record.duration != null) {
+                        abs(record.duration - durationSeconds)
+                    } else {
+                        0.0
+                    }
+                }
+            )
     }
 
     /**
@@ -108,28 +141,7 @@ object Lrclib {
 
         if (!search.status.isSuccess()) return@runCatching null
 
-        val artistLower = artist.lowercase()
-        val titleLower = title.lowercase()
-
-        search
-            .body<List<Record>>()
-            .filter { it.syncedLyrics != null || it.plainLyrics != null || it.instrumental }
-            .sortedByDescending { record ->
-                // Prefer records whose title/artist actually match the request.
-                val recordTitle = record.trackName?.lowercase().orEmpty()
-                val recordArtist = record.artistName?.lowercase().orEmpty()
-                var score = 0
-                if (recordTitle.contains(titleLower) || titleLower.contains(recordTitle)) score += 2
-                if (recordArtist.contains(artistLower) || artistLower.contains(recordArtist)) score += 1
-                score
-            }
-            .sortedBy { record ->
-                if (duration > 0 && record.duration != null) {
-                    abs(record.duration - duration)
-                } else {
-                    0.0
-                }
-            }
+        rank(search.body<List<Record>>(), artist, title, duration)
             .firstOrNull()
             ?.toLyrics()
     }.recoverIfCancelled()

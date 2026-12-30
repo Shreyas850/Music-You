@@ -49,11 +49,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.api.GitHub
+import com.github.api.isNewerVersion
 import com.github.musicyou.LocalPlayerPadding
 import com.github.musicyou.R
 import com.github.musicyou.ui.styling.Dimensions
 import com.github.musicyou.utils.Diagnostics
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun About() {
@@ -132,7 +135,7 @@ fun About() {
                 )
             },
             modifier = Modifier.clickable {
-                diagnosticsReport = Diagnostics.buildReport(appContext)
+                diagnosticsReport = ""
                 diagnosticsCopied = false
                 isShowingDiagnostics = true
             }
@@ -149,7 +152,7 @@ fun About() {
                 )
             },
             modifier = Modifier.clickable {
-                uriHandler.openUri("https://github.com/DanielSevillano/music-you")
+                uriHandler.openUri("https://github.com/Shreyas850/Music-You")
             }
         )
     }
@@ -157,10 +160,8 @@ fun About() {
     if (isShowingDialog) {
         LaunchedEffect(Unit) {
             if (newVersionAvailable == null || latestVersion == null) {
-                latestVersion = GitHub.getLastestRelease()?.name
-                latestVersion?.let {
-                    newVersionAvailable = it > currentVersion
-                }
+                latestVersion = GitHub.getLastestRelease()?.version
+                newVersionAvailable = latestVersion?.let { isNewerVersion(it, currentVersion) } ?: false
             }
         }
 
@@ -212,7 +213,7 @@ fun About() {
 
                         FilledTonalButton(
                             onClick = {
-                                uriHandler.openUri("https://github.com/DanielSevillano/music-you/releases/latest")
+                                uriHandler.openUri("https://github.com/Shreyas850/Music-You/releases/latest")
                             }
                         ) {
                             Icon(
@@ -232,6 +233,17 @@ fun About() {
 
     if (isShowingDiagnostics) {
         val reportTitle = stringResource(id = R.string.diagnostics)
+        val loadingText = stringResource(id = R.string.diagnostics_loading)
+
+        // Building the report touches ConnectivityManager / AudioManager / PackageManager, so it
+        // must not run on the main thread while the dialog is opening.
+        LaunchedEffect(isShowingDiagnostics) {
+            if (diagnosticsReport.isEmpty()) {
+                diagnosticsReport = withContext(Dispatchers.IO) {
+                    Diagnostics.buildReport(appContext)
+                }
+            }
+        }
 
         AlertDialog(
             onDismissRequest = { isShowingDiagnostics = false },
@@ -242,6 +254,7 @@ fun About() {
             },
             dismissButton = {
                 TextButton(
+                    enabled = diagnosticsReport.isNotEmpty(),
                     onClick = {
                         scope.launch {
                             clipboard.setClipEntry(
@@ -261,8 +274,12 @@ fun About() {
             title = { Text(text = reportTitle) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    SelectionContainer {
-                        Text(text = diagnosticsReport, fontSize = 12.sp)
+                    if (diagnosticsReport.isEmpty()) {
+                        Text(text = loadingText, fontSize = 12.sp)
+                    } else {
+                        SelectionContainer {
+                            Text(text = diagnosticsReport, fontSize = 12.sp)
+                        }
                     }
                 }
             }

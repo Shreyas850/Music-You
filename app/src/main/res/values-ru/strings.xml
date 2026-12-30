@@ -197,6 +197,7 @@
     <string name="copied">Скопировано</string>
     <string name="diagnostics">Диагностика</string>
     <string name="diagnostics_summary">Сведения об устройстве и последняя ошибка воспроизведения</string>
+    <string name="diagnostics_loading">Формирование отчёта…</string>
     <string name="error_log">Журнал ошибок</string>
     <string name="featured_on">Где встречается</string>
     <string name="fans_might_also_like">Фанатам также нравится</string>
