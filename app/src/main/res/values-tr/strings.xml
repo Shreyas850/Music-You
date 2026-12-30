@@ -233,7 +233,7 @@
     <string name="importing_playlist">Çalma listesi içe aktarılıyor…</string>
     <string name="equalizer_preset_warm">Sıcak</string>
     <string name="equalizer_preset_jazz">Caz</string>
-    <string name="scrobbling_enabled">Scrobbling'i etkinleştir</string>
+    <string name="scrobbling_enabled">Scrobbling\'i etkinleştir</string>
     <string name="equalizer_preset_custom">Özel</string>
     <string name="scrobbling_connected">Scrobbling bağlandı</string>
     <string name="equalizer_preset_electronic">Elektronik</string>
@@ -244,8 +244,8 @@
     <string name="reset">Sıfırla</string>
     <string name="built_in_equalizer_description">Ön ayarlı 10 bantlı grafik ekolayzer</string>
     <string name="import_from_list_format">Satır başına bir parça, \"Sanatçı - Parça\" biçiminde.</string>
-    <string name="import_playlist_description">Spotify'dan veya düz bir metin listesinden çalma listesi getirin. Her kayıt YouTube Music kataloğunda aranır.</string>
-    <string name="scrobbling_description">Dinlemelerinizi ListenBrainz veya Last.fm'ye gönderin</string>
+    <string name="import_playlist_description">Spotify\'dan veya düz bir metin listesinden çalma listesi getirin. Her kayıt YouTube Music kataloğunda aranır.</string>
+    <string name="scrobbling_description">Dinlemelerinizi ListenBrainz veya Last.fm\'ye gönderin</string>
     <string name="equalizer_preset_bass_reducer">Bas azaltma</string>
     <string name="equalizer_preset_hip_hop">Hip-hop</string>
     <string name="stop_after_this_track">Bu parçadan sonra durdur</string>

@@ -209,7 +209,7 @@
     <string name="playback_speed">Vitesse de lecture</string>
     <string name="pitch_label">Hauteur</string>
     <string name="equalizer_preset_flat">Plat</string>
-    <string name="import_playlist_failed">Échec de l'importation</string>
+    <string name="import_playlist_failed">Échec de l\'importation</string>
     <string name="equalizer_preset">Préréglages</string>
     <string name="equalizer_preset_rock">Rock</string>
     <string name="scrobbling_service">Service</string>
@@ -249,18 +249,18 @@
     <string name="equalizer_preset_hip_hop">Hip-hop</string>
     <string name="stop_after_this_track">Arrêter après ce morceau</string>
     <string name="playback_speed_value">%.2fx · hauteur %.2f</string>
-    <string name="scrobbling_enabled_description">Envoyer une écoute à la fin d'un morceau</string>
+    <string name="scrobbling_enabled_description">Envoyer une écoute à la fin d\'un morceau</string>
     <string name="playback_speed_default">Par défaut (1,00x · hauteur 1,00)</string>
     <string name="lyrics_offset_value">Décalage des paroles : %d ms</string>
     <string name="lyrics_offset_increase">Retarder les paroles de 100 ms</string>
     <string name="lyrics_offset_description">Appuyez pour avancer les paroles de 100 ms</string>
     <string name="lyrics_provider_auto">Automatique</string>
     <string name="scrobbling_connected_to">Connecté à %s</string>
-    <string name="username">Nom d'utilisateur</string>
+    <string name="username">Nom d\'utilisateur</string>
     <string name="off">Désactivé</string>
     <string name="speed_label">Vitesse</string>
     <string name="equalizer_preset_podcast">Podcast</string>
     <string name="import_playlist_result">%1$d titres importés sur %2$d</string>
     <string name="equalizer_preset_treble_reducer">Réduction des aigus</string>
-    <string name="equalizer_reset">Réinitialiser l'égaliseur</string>
+    <string name="equalizer_reset">Réinitialiser l\'égaliseur</string>
 </resources>
