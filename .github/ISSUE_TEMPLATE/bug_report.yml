@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Music You version
-      placeholder: "1.2.0 (Settings → About)"
+      placeholder: "1.2.4 (Settings → About)"
     validations:
       required: true
   - type: input

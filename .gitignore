@@ -9,3 +9,5 @@
 .cxx
 local.properties
 .kotlin
+# IDE/Kotlin build output that used to be committed
+**/bin/

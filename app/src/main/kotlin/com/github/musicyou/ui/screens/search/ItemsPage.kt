@@ -53,8 +53,7 @@ fun <T : Innertube.Item> ItemsPage(
     val updatedItemsPageProvider by rememberUpdatedState(itemsPageProvider)
     val lazyGridState = rememberLazyGridState()
     val viewModel: ItemsPageViewModel<T> = viewModel()
-    val itemsPage: Innertube.ItemsPage<T>? =
-        viewModel.itemsMap.getOrDefault(key = tag, defaultValue = null)
+    val itemsPage: Innertube.ItemsPage<T>? = viewModel.itemsMap[tag]
 
     val listLayout = tag.contains("songs") || tag.contains("videos")
     val artistsLayout = tag.contains("artists")

@@ -110,16 +110,21 @@ fun formatAsDuration(millis: Long) = DateUtils.formatElapsedTime(millis / 1000).
 suspend fun Result<Innertube.PlaylistOrAlbumPage>.completed(): Result<Innertube.PlaylistOrAlbumPage>? {
     var playlistPage = getOrNull() ?: return null
 
-    while (playlistPage.songsPage?.continuation != null) {
-        val continuation = playlistPage.songsPage?.continuation!!
-        val otherPlaylistPageResult =
-            Innertube.playlistPageContinuation(continuation = continuation) ?: break
+    while (true) {
+        val continuation = playlistPage.songsPage?.continuation ?: break
 
-        if (otherPlaylistPageResult.isFailure) break
+        // playlistPageContinuation returns null on cancellation and Result.failure on any other
+        // error: both must stop the loop (the old code kept looping forever on failure).
+        val otherSongsPage = Innertube.playlistPageContinuation(continuation = continuation)
+            ?.getOrNull()
+            ?: break
 
-        otherPlaylistPageResult.getOrNull()?.let { otherSongsPage ->
-            playlistPage = playlistPage.copy(songsPage = playlistPage.songsPage + otherSongsPage)
-        }
+        // Defensive: a continuation that returns no new items (or the same continuation token)
+        // would otherwise loop forever.
+        if (otherSongsPage.items.isNullOrEmpty()) break
+        if (otherSongsPage.continuation != null && otherSongsPage.continuation == continuation) break
+
+        playlistPage = playlistPage.copy(songsPage = playlistPage.songsPage + otherSongsPage)
     }
 
     return Result.success(playlistPage)

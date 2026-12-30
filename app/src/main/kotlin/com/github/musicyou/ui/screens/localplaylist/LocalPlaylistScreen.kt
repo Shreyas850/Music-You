@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,7 +40,7 @@ import com.github.musicyou.utils.asMediaItem
 import com.github.musicyou.utils.completed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,6 +55,8 @@ fun LocalPlaylistScreen(
 
     var isRenaming by rememberSaveable { mutableStateOf(false) }
     var isDeleting by rememberSaveable { mutableStateOf(false) }
+    var isSyncing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     LaunchedEffect(Unit) {
@@ -84,28 +87,42 @@ fun LocalPlaylistScreen(
                         TooltipIconButton(
                             description = R.string.sync_playlist,
                             onClick = {
-                                playlist?.browseId?.let { browseId ->
-                                    database.transaction {
-                                        runBlocking(Dispatchers.IO) {
-                                            withContext(Dispatchers.IO) {
-                                                Innertube.playlistPage(browseId = browseId)
-                                                    ?.completed()
-                                            }
-                                        }?.getOrNull()?.let { remotePlaylist ->
-                                            database.clearPlaylist(playlistId)
+                                val browseId = playlist?.browseId
+                                if (browseId.isNullOrEmpty() || isSyncing) {
+                                    return@TooltipIconButton
+                                }
+                                isSyncing = true
+                                scope.launch {
+                                    try {
+                                        // Fetch first, away from the database: a network call must
+                                        // never run inside a Room transaction (that used to hold the
+                                        // SQLite write lock and block the UI thread for the whole
+                                        // request).
+                                        val remotePlaylist = withContext(Dispatchers.IO) {
+                                            Innertube.playlistPage(browseId = browseId)
+                                                ?.completed()
+                                        }?.getOrNull()
 
-                                            remotePlaylist.songsPage
-                                                ?.items
-                                                ?.map(Innertube.SongItem::asMediaItem)
-                                                ?.onEach(database::insert)
-                                                ?.mapIndexed { position, mediaItem ->
-                                                    SongPlaylistMap(
-                                                        songId = mediaItem.mediaId,
-                                                        playlistId = playlistId,
-                                                        position = position
-                                                    )
-                                                }?.let(database::insertSongPlaylistMaps)
+                                        if (remotePlaylist != null) {
+                                            val items = remotePlaylist.songsPage?.items.orEmpty()
+                                            database.transaction {
+                                                database.clearPlaylist(playlistId)
+
+                                                val mediaItems = items.map(Innertube.SongItem::asMediaItem)
+                                                mediaItems.forEach(database::insert)
+                                                database.insertSongPlaylistMaps(
+                                                    mediaItems.mapIndexed { position, mediaItem ->
+                                                        SongPlaylistMap(
+                                                            songId = mediaItem.mediaId,
+                                                            playlistId = playlistId,
+                                                            position = position
+                                                        )
+                                                    }
+                                                )
+                                            }
                                         }
+                                    } finally {
+                                        isSyncing = false
                                     }
                                 }
                             },

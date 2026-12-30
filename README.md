@@ -74,7 +74,20 @@ everything is open source, and no account is required.
 Requires Android 6.0 (API 23) or newer. Pick the APK matching your device ABI (`arm64-v8a` for almost
 all modern phones) or the universal build.
 
-## 🆕 What's new in 1.2.0
+## 🆕 What's new in 1.2.4
+
+- **Stability** — fixed crash on missing playlist/thumbnail and a non-terminating pagination
+  loop when a continuation request fails; playlist sync no longer blocks the UI
+- **Correctness** — pagination now appends (Search, Album, Artist, Playlist lists), search history
+  no longer duplicates entries
+- **Lyrics** — LRCLIB results are ranked by duration tolerance, so the right match wins
+- **About** — diagnostics report is built off the main thread; fork update check compares
+  versions properly (new `:github` `Version` helper)
+- **Strings** — all 6 locales back in sync with the base strings
+- **Build** — no more `bin/` output committed in the repository
+
+<details>
+<summary>1.2.0 feature summary</summary>
 
 - **Audio engine** — 10-band graphic equalizer with 16 presets, bass boost, pre-amp, sheet UI and
   live chips on the player
@@ -88,6 +101,8 @@ all modern phones) or the universal build.
 - **Sleep timer** — “stop after this track”
 - **Packaging** — CI workflow, issue templates, contributing guide, refreshed README
 - **Localisation** — all 71 new strings translated into de, es, fr, it, ru and tr
+
+</details>
 
 ## 🗺️ Roadmap
 
