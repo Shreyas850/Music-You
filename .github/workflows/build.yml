@@ -119,11 +119,14 @@ jobs:
             # escaped message instead of emitting one annotation per finding.
             SRC=/tmp/lint-report.txt
             [ -f "$SRC" ] || SRC=/tmp/lint.log
-            grep -E ': Error: ' "$SRC" | awk '!seen[$0]++' | head -200 > /tmp/lint-errors.txt
+            # Compact form: "path:line [IssueId]" so every finding fits in a single annotation.
+            grep -E ': Error: ' "$SRC" \
+              | sed -e 's#^.*/Music-You/Music-You/##' -e 's#: Error: .*\[\([A-Za-z0-9_]*\).*# [\1]#' \
+              | awk '!seen[$0]++' | head -200 > /tmp/lint-errors.txt
             COUNT=$(wc -l < /tmp/lint-errors.txt)
             echo "lint errors: $COUNT"
             if [ "$COUNT" -gt 0 ]; then
-              PAYLOAD=$(head -200 /tmp/lint-errors.txt | sed 's/%/%25/g; s/\r//g' | awk '{printf "%s%%0A", $0}')
+              PAYLOAD=$(head -200 /tmp/lint-errors.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
               echo "::error::Lint errors ($COUNT):%0A${PAYLOAD}"
             else
               echo "::error::Lint failed without reporting an ': Error: ' line; see the job summary."
