@@ -71,7 +71,30 @@ jobs:
           fi
 
       - name: Assemble release
-        run: ./gradlew assembleRelease --no-daemon --console=plain
+        shell: bash
+        run: |
+          set +e
+          ./gradlew assembleRelease --no-daemon --console=plain > /tmp/build.log 2>&1
+          rc=$?
+          sed -i 's/\x1b\[[0-9;]*[a-zA-Z]//g' /tmp/build.log
+          {
+            grep -E '^(e: |FAILURE|BUILD (SUCCESSFUL|FAILED)|What went wrong|> Task .* FAILED)' /tmp/build.log
+            grep -E 'Unresolved reference|Type mismatch|No value passed|Cannot access|Overload resolution ambiguity|error:|Missing class|R8:' /tmp/build.log
+            grep -A 8 'What went wrong' /tmp/build.log
+          } | awk '!seen[$0]++' > /tmp/errors.txt
+          {
+            echo '## Release build log excerpt'
+            echo '```'
+            tail -150 /tmp/build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -ne 0 ]; then
+            echo "Gradle exited with $rc"
+            head -50 /tmp/errors.txt | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit $rc
 
       - name: Collect APKs
         id: collect
