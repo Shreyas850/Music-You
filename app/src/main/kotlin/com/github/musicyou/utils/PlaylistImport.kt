@@ -3,6 +3,7 @@ package com.github.musicyou.utils
 import com.github.innertube.Innertube
 import com.github.innertube.requests.searchPage
 import com.github.innertube.utils.from
+import com.github.innertube.utils.parseDurationSeconds
 import com.github.musicyou.database
 import com.github.musicyou.models.Playlist
 import com.github.musicyou.models.SongPlaylistMap
@@ -104,16 +105,6 @@ object PlaylistImport {
             }
         } else {
             candidates.first()
-        }
-    }
-
-    private fun parseDurationSeconds(durationText: String?): Long? {
-        if (durationText.isNullOrBlank()) return null
-        val parts = durationText.split(":").mapNotNull { it.trim().toLongOrNull() }
-        return when (parts.size) {
-            2 -> parts[0] * 60 + parts[1]
-            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
-            else -> null
         }
     }
 

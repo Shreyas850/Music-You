@@ -85,6 +85,8 @@ dependencies {
     implementation(projects.spotifyimport)
     implementation(projects.scrobbler)
     coreLibraryDesugaring(libs.desugaring)
+
+    testImplementation(libs.junit)
 }
 
 // Signing for release builds. Falls back to the throwaway debug keystore so CI (or anyone) can

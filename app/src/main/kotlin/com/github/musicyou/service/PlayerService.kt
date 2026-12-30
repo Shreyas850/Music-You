@@ -113,6 +113,7 @@ import com.github.musicyou.utils.queueLoopEnabledKey
 import com.github.musicyou.utils.resumePlaybackWhenDeviceConnectedKey
 import com.github.musicyou.utils.shouldBePlaying
 import com.github.musicyou.utils.skipSilenceKey
+import com.github.musicyou.utils.shouldScrobble
 import com.github.musicyou.utils.timer
 import com.github.musicyou.utils.trackLoopEnabledKey
 import com.github.musicyou.utils.volumeNormalizationKey
@@ -1064,13 +1065,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         val durationMs = sessionDurationMs
 
         // Last.fm rule: at least 30 seconds or half of the track, whichever is shorter.
-        val thresholdMs = if (durationMs != C.TIME_UNSET && durationMs > 0) {
-            minOf(30_000L, durationMs / 2)
-        } else {
-            30_000L
-        }
-
-        if (playedMs <= thresholdMs) return
+        val knownDurationMs = durationMs.takeIf { it != C.TIME_UNSET } ?: 0L
+        if (!shouldScrobble(playedMs, knownDurationMs)) return
 
         sessionScrobbled = true
         sessionPlayTimeMs = 0L

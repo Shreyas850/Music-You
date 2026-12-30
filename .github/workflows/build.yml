@@ -56,6 +56,66 @@ jobs:
           fi
           exit $rc
 
+      - name: Run unit tests
+        id: tests
+        shell: bash
+        run: |
+          set +e
+          ./gradlew testDebugUnitTest test --no-daemon --console=plain > /tmp/test.log 2>&1
+          rc=$?
+          sed -i 's/\x1b\[[0-9;]*[a-zA-Z]//g' /tmp/test.log
+          {
+            echo '## Test log excerpt'
+            echo '```'
+            tail -150 /tmp/test.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -ne 0 ]; then
+            grep -E '(FAILED|Error|error:|e: )' /tmp/test.log | awk '!seen[$0]++' | head -60 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit $rc
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+          if-no-files-found: ignore
+
+      - name: Lint debug build
+        id: lint
+        shell: bash
+        run: |
+          set +e
+          ./gradlew lintDebug --no-daemon --console=plain > /tmp/lint.log 2>&1
+          rc=$?
+          sed -i 's/\x1b\[[0-9;]*[a-zA-Z]//g' /tmp/lint.log
+          {
+            echo '## Lint log excerpt'
+            echo '```'
+            tail -120 /tmp/lint.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -ne 0 ]; then
+            grep -E '(Error|error|FAILURE|What went wrong)' /tmp/lint.log | awk '!seen[$0]++' | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit $rc
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
