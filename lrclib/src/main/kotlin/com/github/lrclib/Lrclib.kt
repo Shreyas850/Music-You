@@ -26,7 +26,7 @@ object Lrclib {
      * LRCLIB asks clients to identify themselves; keep this in sync with `versionName` in
      * `app/build.gradle.kts` (the user agent is part of their identification policy).
      */
-    const val VERSION = "1.2.4"
+    const val VERSION = "1.2.5"
     internal const val USER_AGENT = "Music You/$VERSION (https://github.com/Shreyas850/Music-You)"
 
     private val client by lazy {
