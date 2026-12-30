@@ -102,7 +102,12 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$rc" -ne 0 ]; then
-            grep -E '(Error|error|FAILURE|What went wrong)' /tmp/lint.log | awk '!seen[$0]++' | head -40 | while IFS= read -r line; do
+            # Lint prints every finding as "<path>:<line>: <Severity>: <message> [<Issue>]".
+            # Surface each error/warning as an annotation so failures are visible without the log.
+            grep -E ': (Error|Warning): ' /tmp/lint.log | awk '!seen[$0]++' | head -80 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            grep -E '(FAILURE|What went wrong|Lint found)' /tmp/lint.log | awk '!seen[$0]++' | head -20 | while IFS= read -r line; do
               echo "::error::$line"
             done
           fi
