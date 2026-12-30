@@ -51,6 +51,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = false
+        // Write a plain-text report next to the HTML one so CI can surface every finding.
+        textReport = true
+        textOutput = file("build/reports/lint-results-debug.txt")
+        // Dependency-version suggestions are tracked separately (see the roadmap), not as lint noise.
+        disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable")
+    }
 }
 
 ksp {
