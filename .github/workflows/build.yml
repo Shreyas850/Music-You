@@ -95,19 +95,32 @@ jobs:
           ./gradlew lintDebug --no-daemon --console=plain > /tmp/lint.log 2>&1
           rc=$?
           sed -i 's/\x1b\[[0-9;]*[a-zA-Z]//g' /tmp/lint.log
+          # Gradle only prints the first lint failure, so publish the full text report instead.
+          REPORT=app/build/reports/lint-results-debug.txt
+          if [ -f "$REPORT" ]; then
+            cp "$REPORT" /tmp/lint-report.txt
+          else
+            find app/build -name 'lint-results-debug.txt' -exec cp {} /tmp/lint-report.txt \; 2>/dev/null
+          fi
           {
             echo '## Lint log excerpt'
             echo '```'
-            tail -120 /tmp/lint.log
+            tail -80 /tmp/lint.log
             echo '```'
+            if [ -f /tmp/lint-report.txt ]; then
+              echo '## Lint findings'
+              echo '```'
+              grep -E ': (Error|Warning): ' /tmp/lint-report.txt | head -120
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$rc" -ne 0 ]; then
-            # Lint prints every finding as "<path>:<line>: <Severity>: <message> [<Issue>]".
-            # Surface each error/warning as an annotation so failures are visible without the log.
-            grep -E ': (Error|Warning): ' /tmp/lint.log | awk '!seen[$0]++' | head -80 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
-            grep -E '(FAILURE|What went wrong|Lint found)' /tmp/lint.log | awk '!seen[$0]++' | head -20 | while IFS= read -r line; do
+            if [ -f /tmp/lint-report.txt ]; then
+              grep -E ': (Error|Warning): ' /tmp/lint-report.txt | awk '!seen[$0]++' | head -60 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+            fi
+            grep -E '(FAILURE|What went wrong|Lint found)' /tmp/lint.log | awk '!seen[$0]++' | head -10 | while IFS= read -r line; do
               echo "::error::$line"
             done
           fi
@@ -118,7 +131,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lint-report
-          path: app/build/reports/lint-results-debug.html
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.txt
           if-no-files-found: ignore
 
       - name: Upload debug APK
