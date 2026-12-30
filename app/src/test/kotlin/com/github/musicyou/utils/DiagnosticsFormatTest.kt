@@ -22,12 +22,24 @@ class DiagnosticsFormatTest {
     }
 
     @Test
-    fun `round trips messages containing separators and newlines`() {
+    fun `round trips messages containing newlines and colons`() {
         val tricky = sample.copy(
-            message = "failed: 12\nat foo (bar) \u001F odd char",
-            stackTrace = "line1\nline2: with colon\n\u001F"
+            message = "failed: 12\nat foo (bar)",
+            stackTrace = "line1\nline2: with colon\n\tat a.b(C.kt:1)"
         )
         assertEquals(tricky, decodeDiagnostic(encodeDiagnostic(tricky)))
+    }
+
+    @Test
+    fun `unit separators inside text are replaced instead of corrupting fields`() {
+        val tricky = sample.copy(
+            message = "bad \u001F char",
+            stackTrace = "trace \u001F line"
+        )
+        val decoded = decodeDiagnostic(encodeDiagnostic(tricky))
+        assertEquals("bad   char", decoded?.message)
+        assertEquals("trace   line", decoded?.stackTrace)
+        assertEquals(tricky.mediaId, decoded?.mediaId)
     }
 
     @Test

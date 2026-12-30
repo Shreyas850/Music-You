@@ -41,14 +41,20 @@ fun formatTimestamp(millis: Long): String {
 private const val FIELD_SEPARATOR = "\u001F"
 private const val FIELD_COUNT = 7
 
+private fun encodeField(value: String): String =
+    value.replace(FIELD_SEPARATOR, " ").replace("\n", "\\n")
+
+private fun decodeField(value: String): String =
+    value.replace("\\n", "\n")
+
 fun encodeDiagnostic(error: DiagnosticError): String = listOf(
     error.timestamp.toString(),
     error.errorCode.toString(),
     error.errorCodeName,
-    error.type,
-    error.message,
-    error.mediaId ?: "",
-    error.stackTrace
+    encodeField(error.type),
+    encodeField(error.message),
+    encodeField(error.mediaId ?: ""),
+    encodeField(error.stackTrace)
 ).joinToString(FIELD_SEPARATOR)
 
 fun decodeDiagnostic(value: String?): DiagnosticError? {
@@ -58,10 +64,10 @@ fun decodeDiagnostic(value: String?): DiagnosticError? {
     return DiagnosticError(
         timestamp = parts[0].toLongOrNull() ?: 0L,
         errorCode = parts[1].toIntOrNull() ?: 0,
-        errorCodeName = parts[2],
-        type = parts[3],
-        message = parts[4],
-        mediaId = parts[5].ifBlank { null },
-        stackTrace = parts.drop(6).joinToString(FIELD_SEPARATOR)
+        errorCodeName = decodeField(parts[2]),
+        type = decodeField(parts[3]),
+        message = decodeField(parts[4]),
+        mediaId = decodeField(parts[5]).ifBlank { null },
+        stackTrace = parts.drop(6).joinToString(FIELD_SEPARATOR).let(::decodeField)
     )
 }
