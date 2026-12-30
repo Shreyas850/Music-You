@@ -116,15 +116,21 @@ jobs:
           umask 022
           for apk in app/build/outputs/apk/release/*.apk; do
             base=$(basename "$apk" .apk)
-            # music-you-<abi>-release.apk  ->  music-you-<version>-<abi>.apk
-            abi=$(echo "$base" | sed -E 's/^[^-]+-[^-]+-(.*)-release$/\1/')
-            if echo "$base" | grep -q 'universal'; then
-              out="music-you-${version}-universal.apk"
-            else
-              out="music-you-${version}-${abi}.apk"
-            fi
+            case "$base" in
+              app-universal-release|app-release)
+                out="music-you-${version}.apk"
+                ;;
+              app-*-release)
+                abi="${base#app-}"
+                abi="${abi%-release}"
+                out="music-you-${version}-${abi}.apk"
+                ;;
+              *)
+                out="music-you-${version}-${base}.apk"
+                ;;
+            esac
             cp "$apk" "artifacts/$out"
-            echo "collected: $out"
+            echo "collected: $out ($(du -h "$apk" | cut -f1))"
           done
           ls -lh artifacts
 
@@ -157,6 +163,13 @@ jobs:
           TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
           echo "Releasing $TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
+            # Remove APK assets from earlier runs that are no longer produced.
+            for existing in $(gh release view "$TAG" --json assets --jq '.assets[].name' | grep '\.apk$' || true); do
+              if [ ! -f "artifacts/$existing" ]; then
+                echo "removing stale asset: $existing"
+                gh release delete-asset "$TAG" "$existing" --yes
+              fi
+            done
             gh release upload "$TAG" artifacts/*.apk --clobber
             gh release edit "$TAG" --notes-file "$RUNNER_TEMP/body.md"
           else
