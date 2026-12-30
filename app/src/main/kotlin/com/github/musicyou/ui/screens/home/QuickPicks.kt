@@ -289,7 +289,7 @@ fun QuickPicks(
                     }
 
                     Unit
-                } ?: viewModel.relatedPageResult?.exceptionOrNull()?.let {
+                } ?: viewModel.relatedPageResult?.let {
                     Text(
                         text = stringResource(id = R.string.home_error),
                         style = MaterialTheme.typography.titleMedium,

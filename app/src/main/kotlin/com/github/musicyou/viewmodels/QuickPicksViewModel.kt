@@ -25,7 +25,7 @@ class QuickPicksViewModel : ViewModel() {
         flow.distinctUntilChanged().collect { song ->
             if (quickPicksSource == QuickPicksSource.Random && song != null && trending != null) return@collect
 
-            if ((song == null && relatedPageResult == null) || trending?.id != song?.id || relatedPageResult?.isSuccess != true) {
+            if ((song == null && relatedPageResult == null) || trending?.id != song?.id || relatedPageResult?.getOrNull() == null) {
                 relatedPageResult = Innertube.relatedPage(videoId = (song?.id ?: "fJ9rUzIMcZQ"))
             }
 
