@@ -64,6 +64,8 @@ import com.github.musicyou.utils.forceSeekToPrevious
 import com.github.musicyou.utils.playerGesturesEnabledKey
 import com.github.musicyou.utils.rememberPreference
 import com.github.musicyou.utils.thumbnail
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
 import me.saket.swipe.SwipeAction
 import me.saket.swipe.SwipeableActionsBox
@@ -139,7 +141,9 @@ fun Thumbnail(
     val window = nullableWindow ?: return
     val context = LocalContext.current
 
-    // Sync the app palette with the artwork of the song that is about to play.
+    // Sync the app palette with the artwork of the song that is about to play. The palette is
+    // extracted off the main thread and every failure (network, decode, hardware bitmap) is
+    // swallowed so artwork can never take the UI down.
     LaunchedEffect(window.mediaItem.mediaMetadata.artworkUri) {
         val artworkUri = window.mediaItem.mediaMetadata.artworkUri
         if (artworkUri == null) {
@@ -147,18 +151,21 @@ fun Thumbnail(
             return@LaunchedEffect
         }
 
-        context.imageLoader.enqueue(
-            ImageRequest.Builder(context)
-                .data(artworkUri.thumbnail(96))
-                .allowHardware(false)
-                .listener(
-                    onSuccess = { _, result ->
-                        AlbumArtThemeState.update(extractAlbumArtColors(result.image.toBitmap()))
-                    },
-                    onError = { _, _ -> }
-                )
-                .build()
-        )
+        val bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                context.imageLoader.execute(
+                    ImageRequest.Builder(context)
+                        .data(artworkUri.thumbnail(96))
+                        .allowHardware(false)
+                        .build()
+                ).image?.toBitmap()
+            }.getOrNull()
+        } ?: return@LaunchedEffect
+
+        val colors = withContext(Dispatchers.Default) {
+            runCatching { extractAlbumArtColors(bitmap) }.getOrNull()
+        }
+        if (colors != null) AlbumArtThemeState.update(colors)
     }
 
     DisposableEffect(Unit) {

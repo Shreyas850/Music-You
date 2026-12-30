@@ -27,6 +27,12 @@ object AudioEffectsStore {
     /** Crossfade duration choices in milliseconds. `0` disables crossfade. */
     val CROSSFADE_CHOICES_MS = longArrayOf(0L, 2000L, 4000L, 6000L, 8000L, 12000L)
 
+    const val MIN_SPEED = 0.25f
+    const val MAX_SPEED = 4f
+    const val MIN_PITCH = 0.5f
+    const val MAX_PITCH = 2f
+    private const val MAX_CROSSFADE_MS = 30_000L
+
     data class EqualizerState(
         val enabled: Boolean = false,
         val preset: EqualizerPreset = EqualizerPreset.Flat,
@@ -81,9 +87,13 @@ object AudioEffectsStore {
         }
 
         _tuning.value = PlaybackTuning(
-            speed = prefs.getFloat(playbackSpeedKey, 1f),
-            pitch = prefs.getFloat(playbackPitchKey, 1f),
-            crossfadeMs = prefs.getLong(crossfadeDurationKey, 0L)
+            // Clamp on load: a value written by an older build (or a corrupted preference) must
+            // never reach PlaybackParameters or a Compose Slider out of its valid range.
+            speed = prefs.getFloat(playbackSpeedKey, 1f).takeIf { it.isFinite() }
+                ?.coerceIn(MIN_SPEED, MAX_SPEED) ?: 1f,
+            pitch = prefs.getFloat(playbackPitchKey, 1f).takeIf { it.isFinite() }
+                ?.coerceIn(MIN_PITCH, MAX_PITCH) ?: 1f,
+            crossfadeMs = prefs.getLong(crossfadeDurationKey, 0L).coerceIn(0L, MAX_CROSSFADE_MS)
         )
     }
 
@@ -131,9 +141,13 @@ object AudioEffectsStore {
 
     fun resetEqualizer() = selectPreset(EqualizerPreset.Flat)
 
-    fun setPlaybackSpeed(speed: Float) = updateTuning { it.copy(speed = speed.coerceIn(0.25f, 4f)) }
+    fun setPlaybackSpeed(speed: Float) = updateTuning {
+        it.copy(speed = speed.takeIf { value -> value.isFinite() }?.coerceIn(MIN_SPEED, MAX_SPEED) ?: it.speed)
+    }
 
-    fun setPitch(pitch: Float) = updateTuning { it.copy(pitch = pitch.coerceIn(0.5f, 2f)) }
+    fun setPitch(pitch: Float) = updateTuning {
+        it.copy(pitch = pitch.takeIf { value -> value.isFinite() }?.coerceIn(MIN_PITCH, MAX_PITCH) ?: it.pitch)
+    }
 
     fun resetPlaybackSpeed() = updateTuning { it.copy(speed = 1f, pitch = 1f) }
 

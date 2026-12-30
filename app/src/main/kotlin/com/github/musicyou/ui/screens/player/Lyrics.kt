@@ -131,7 +131,7 @@ fun Lyrics(
             mutableStateOf(false)
         }
 
-        var lyrics by remember {
+        var lyrics by remember(mediaId) {
             mutableStateOf<Lyrics?>(null)
         }
 
@@ -145,7 +145,7 @@ fun Lyrics(
             withContext(Dispatchers.IO) {
                 database.lyrics(mediaId).collect {
                     if (isShowingSynchronizedLyrics && it?.synced == null) {
-                        val mediaMetadata = mediaMetadataProvider()
+                        val mediaMetadata = withContext(Dispatchers.Main) { mediaMetadataProvider() }
                         var duration = withContext(Dispatchers.Main) {
                             durationProvider()
                         }
@@ -172,11 +172,11 @@ fun Lyrics(
                                 )
                             )
                         }?.onFailure {
-                            isError = true
+                            withContext(Dispatchers.Main) { isError = true }
                         }
                     } else if (!isShowingSynchronizedLyrics && it?.fixed == null) {
                         val fallbackFixed = if (lyricsProvider == LyricsProvider.Lrclib) {
-                            val metadata = mediaMetadataProvider()
+                            val metadata = withContext(Dispatchers.Main) { mediaMetadataProvider() }
                             Lrclib.lyrics(
                                 artist = metadata.artist?.toString() ?: "",
                                 title = metadata.title?.toString() ?: ""
@@ -192,10 +192,10 @@ fun Lyrics(
                                 )
                             )
                         }?.onFailure {
-                            isError = true
+                            withContext(Dispatchers.Main) { isError = true }
                         }
                     } else {
-                        lyrics = it
+                        withContext(Dispatchers.Main) { lyrics = it }
                     }
                 }
             }
@@ -434,12 +434,12 @@ fun Lyrics(
                                     }
                                     lyricsProvider = next
 
-                                    // Drop the cached synced lyrics so the new provider is queried.
+                                    // Drop the cached lyrics so the new provider is queried.
                                     database.query {
                                         database.upsert(
                                             Lyrics(
                                                 songId = mediaId,
-                                                fixed = lyrics?.fixed,
+                                                fixed = null,
                                                 synced = null
                                             )
                                         )

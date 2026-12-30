@@ -22,7 +22,7 @@ import kotlin.math.abs
  * The API requires clients to identify themselves through the `User-Agent` header.
  */
 object Lrclib {
-    private const val USER_AGENT = "Music You/1.2.0 (https://github.com/Shreyas850/Music-You)"
+    private const val USER_AGENT = "Music You/1.2.2 (https://github.com/Shreyas850/Music-You)"
 
     private val client by lazy {
         HttpClient(OkHttp) {
@@ -108,9 +108,21 @@ object Lrclib {
 
         if (!search.status.isSuccess()) return@runCatching null
 
+        val artistLower = artist.lowercase()
+        val titleLower = title.lowercase()
+
         search
             .body<List<Record>>()
             .filter { it.syncedLyrics != null || it.plainLyrics != null || it.instrumental }
+            .sortedByDescending { record ->
+                // Prefer records whose title/artist actually match the request.
+                val recordTitle = record.trackName?.lowercase().orEmpty()
+                val recordArtist = record.artistName?.lowercase().orEmpty()
+                var score = 0
+                if (recordTitle.contains(titleLower) || titleLower.contains(recordTitle)) score += 2
+                if (recordArtist.contains(artistLower) || artistLower.contains(recordArtist)) score += 1
+                score
+            }
             .sortedBy { record ->
                 if (duration > 0 && record.duration != null) {
                     abs(record.duration - duration)

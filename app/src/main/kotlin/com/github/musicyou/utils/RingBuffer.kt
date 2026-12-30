@@ -15,8 +15,19 @@ class RingBuffer<T>(val size: Int, init: (index: Int) -> T) {
         index++
     }
 
-    /** Returns the element at [index] when its key matches [key]. */
+    /**
+     * Returns the most recently appended element whose key matches [key].
+     *
+     * Slots are scanned newest-first: the same key can appear more than once after its URL is
+     * re-resolved (URLs expire), and the stale entry must not shadow the fresh one.
+     */
     @Synchronized
-    fun find(key: String, keyOf: (T) -> String?): T? =
-        list.firstOrNull { keyOf(it) == key }
+    fun find(key: String, keyOf: (T) -> String?): T? {
+        for (offset in 1..size) {
+            val slot = ((index - offset) % size + size) % size
+            val element = list[slot]
+            if (keyOf(element) == key) return element
+        }
+        return null
+    }
 }

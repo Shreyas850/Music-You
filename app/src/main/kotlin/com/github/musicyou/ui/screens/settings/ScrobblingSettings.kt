@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.github.musicyou.R
 import com.github.musicyou.utils.ProviderLastFm
@@ -61,7 +62,6 @@ fun ScrobblingDialog(onDismiss: () -> Unit) {
             .putString(scrobbleTokenKey, token.takeIf { it.isNotBlank() })
             .putString(scrobbleLastFmApiKeyKey, apiKey.takeIf { it.isNotBlank() })
             .putString(scrobbleLastFmApiSecretKey, apiSecret.takeIf { it.isNotBlank() })
-            .putBoolean(scrobbleEnabledKey, true)
             .apply()
     }
 
@@ -73,13 +73,27 @@ fun ScrobblingDialog(onDismiss: () -> Unit) {
 
             val result: Result<Unit> = when (provider) {
                 ProviderLastFm -> {
-                    if (username.isNotBlank() && password.isNotBlank() && apiKey.isNotBlank() && apiSecret.isNotBlank()) {
-                        val scrobbler = LastFmScrobbler(apiKey, apiSecret)
-                        scrobbler.authenticate(username, password).mapCatching { sessionKey ->
-                            preferences.edit().putString(scrobbleLastFmSessionKey, sessionKey).apply()
-                        }.map { }
-                    } else {
-                        Result.failure(IllegalStateException("Enter username, password, API key and secret"))
+                    val storedSessionKey = preferences.getString(scrobbleLastFmSessionKey, null)
+                    when {
+                        apiKey.isNotBlank() && apiSecret.isNotBlank() &&
+                                username.isNotBlank() && password.isNotBlank() -> {
+                            LastFmScrobbler(apiKey, apiSecret)
+                                .authenticate(username, password)
+                                .mapCatching { sessionKey ->
+                                    preferences.edit()
+                                        .putString(scrobbleLastFmSessionKey, sessionKey)
+                                        .apply()
+                                }
+                                .map { }
+                        }
+
+                        !storedSessionKey.isNullOrBlank() -> {
+                            LastFmScrobbler(apiKey, apiSecret, storedSessionKey).test()
+                        }
+
+                        else -> Result.failure(
+                            IllegalStateException("Enter username, password, API key and secret")
+                        )
                     }
                 }
 
@@ -90,9 +104,19 @@ fun ScrobblingDialog(onDismiss: () -> Unit) {
                 }
             }
 
+            // Only enable scrobbling once the credentials have actually been accepted. The old
+            // flow enabled it before verifying and dismissed the dialog immediately, so a failed
+            // verification silently left scrobbling switched on with broken credentials.
             result.fold(
-                onSuccess = { context.toast(context.getString(R.string.scrobbling_connected)) },
-                onFailure = { context.toast(it.message ?: context.getString(R.string.scrobbling_failed)) }
+                onSuccess = {
+                    preferences.edit().putBoolean(scrobbleEnabledKey, true).apply()
+                    context.toast(context.getString(R.string.scrobbling_connected))
+                    onDismiss()
+                },
+                onFailure = {
+                    preferences.edit().putBoolean(scrobbleEnabledKey, false).apply()
+                    context.toast(it.message ?: context.getString(R.string.scrobbling_failed))
+                }
             )
             isTesting = false
         }
@@ -102,11 +126,10 @@ fun ScrobblingDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(id = R.string.scrobbling)) },
         confirmButton = {
-            TextButton(onClick = {
-                save()
-                verify()
-                onDismiss()
-            }) {
+            TextButton(
+                onClick = { verify() },
+                enabled = !isTesting
+            ) {
                 Text(text = stringResource(id = R.string.save_and_verify))
             }
         },
@@ -174,6 +197,7 @@ fun ScrobblingDialog(onDismiss: () -> Unit) {
                         onValueChange = { password = it },
                         label = { Text(text = stringResource(id = R.string.password)) },
                         singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
