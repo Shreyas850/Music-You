@@ -190,6 +190,9 @@
     <string name="player_gestures_description">Activer les gestes pour passer au titre suivant ou précédent</string>
     <string name="list_gestures_description">Activer les gestes pour mettre en file d\'attente ou supprimer des titres</string>
     <string name="copy">Copier</string>
+    <string name="copied">Copié</string>
+    <string name="diagnostics">Diagnostic</string>
+    <string name="diagnostics_summary">Infos de l’appareil et dernière erreur de lecture</string>
     <string name="error_log">Journal des erreurs</string>
     <string name="featured_on">Featured on</string>
     <string name="fans_might_also_like">Fans might also like</string>

@@ -191,6 +191,9 @@
 <string name="player_gestures_description">Sonraki veya önceki şarkıya geçmek için hareketleri etkinleştir</string>
 <string name="list_gestures_description">Şarkıları kuyruğa eklemek veya silmek için hareketleri etkinleştir</string>
 <string name="copy">Kopyala</string>
+<string name="copied">Kopyalandı</string>
+<string name="diagnostics">Tanılama</string>
+<string name="diagnostics_summary">Cihaz bilgileri ve son oynatma hatası</string>
 <string name="error_log">Hata günlüğü</string>
 <string name="featured_on">Bulunduğu listeler</string>
 <string name="fans_might_also_like">Benzer sanatçılar</string>
