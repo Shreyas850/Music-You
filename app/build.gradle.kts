@@ -86,3 +86,36 @@ dependencies {
     implementation(projects.scrobbler)
     coreLibraryDesugaring(libs.desugaring)
 }
+
+// Signing for release builds. Falls back to the throwaway debug keystore so CI (or anyone) can
+// produce an installable APK without repository secrets. Configure RELEASE_STORE_FILE,
+// RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD (in ~/.gradle/gradle.properties
+// or as CI secrets) to sign with a real release keystore instead.
+val releaseStoreFile = providers.gradleProperty("RELEASE_STORE_FILE").orNull
+    ?: System.getenv("RELEASE_STORE_FILE")
+
+android {
+    signingConfigs {
+        if (releaseStoreFile != null && file(releaseStoreFile).exists()) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD").orNull
+                    ?: System.getenv("RELEASE_STORE_PASSWORD")
+                keyAlias = providers.gradleProperty("RELEASE_KEY_ALIAS").orNull
+                    ?: System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull
+                    ?: System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        } else {
+            create("release") {
+                initWith(getByName("debug"))
+            }
+        }
+    }
+
+    buildTypes {
+        named("release") {
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}

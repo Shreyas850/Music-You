@@ -1,0 +1,130 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.2.0)'
+        required: true
+        default: 'v1.2.0'
+      prerelease:
+        description: 'Mark as pre-release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Read version
+        id: version
+        run: |
+          version_name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          version_code=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          echo "name=$version_name" >> "$GITHUB_OUTPUT"
+          echo "code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "Music You $version_name (build $version_code)"
+
+      # Uses the repository's release keystore when the signing secrets are configured,
+      # otherwise falls back to the throwaway debug keystore so the APK is still installable.
+      - name: Prepare signing
+        id: signing
+        env:
+          KEYSTORE_PATH: ${{ secrets.RELEASE_KEYSTORE_PATH }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_PATH" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_PATH" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            {
+              printf 'RELEASE_STORE_FILE=%s\n' "$RUNNER_TEMP/release.keystore"
+              printf 'RELEASE_STORE_PASSWORD=%s\n' "$STORE_PASSWORD"
+              printf 'RELEASE_KEY_ALIAS=%s\n' "$KEY_ALIAS"
+              printf 'RELEASE_KEY_PASSWORD=%s\n' "$KEY_PASSWORD"
+            } >> gradle.properties
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "Release keystore configured — signing with the release key."
+          else
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "No release signing secrets configured — building a debug-signed release APK."
+          fi
+
+      - name: Assemble release
+        run: ./gradlew assembleRelease --no-daemon --console=plain
+
+      - name: Collect APKs
+        id: collect
+        run: |
+          mkdir -p artifacts
+          version='${{ steps.version.outputs.name }}'
+          umask 022
+          for apk in app/build/outputs/apk/release/*.apk; do
+            base=$(basename "$apk" .apk)
+            # music-you-<abi>-release.apk  ->  music-you-<version>-<abi>.apk
+            abi=$(echo "$base" | sed -E 's/^[^-]+-[^-]+-(.*)-release$/\1/')
+            if echo "$base" | grep -q 'universal'; then
+              out="music-you-${version}-universal.apk"
+            else
+              out="music-you-${version}-${abi}.apk"
+            fi
+            cp "$apk" "artifacts/$out"
+            echo "collected: $out"
+          done
+          ls -lh artifacts
+
+      - name: Write release notes
+        run: |
+          version='${{ steps.version.outputs.name }}'
+          notes="docs/release-notes/${version}.md"
+          if [ -f "$notes" ]; then
+            cp "$notes" "$RUNNER_TEMP/body.md"
+          else
+            {
+              echo "# Music You $version"
+              echo
+              echo "Built from \`${GITHUB_SHA}\` on $(date -u +%Y-%m-%d)."
+              echo
+              echo "## Assets"
+              echo
+              ls artifacts | sed 's/^/- /'
+            } > "$RUNNER_TEMP/body.md"
+          fi
+          echo "signing: ${{ steps.signing.outputs.mode }}" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/*.apk --clobber
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/body.md"
+          else
+            args=()
+            if [ "$PRERELEASE" = "true" ]; then args+=(--prerelease); fi
+            gh release create "$TAG" artifacts/*.apk \
+              --title "Music You ${{ steps.version.outputs.name }}" \
+              --notes-file "$RUNNER_TEMP/body.md" \
+              --target "${GITHUB_SHA}" \
+              ${args[@]+"${args[@]}"}
+          fi
