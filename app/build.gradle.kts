@@ -12,8 +12,8 @@ android {
     defaultConfig {
         applicationId = "com.github.musicyou"
         minSdk = 23
-        versionCode = 22
-        versionName = "1.2.4"
+        versionCode = 23
+        versionName = "1.2.5"
     }
 
     splits {
