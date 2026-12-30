@@ -197,7 +197,7 @@ private fun BandSlider(
                         if (!enabled) return@pointerInput
 
                         detectVerticalDragGestures(
-                            onDrag = { change, _ ->
+                            onVerticalDrag = { change, _ ->
                                 val ratio = (1f - (change.position.y / size.height).coerceIn(0f, 1f)) * 2f - 1f
                                 onGainChange((ratio * max).coerceIn(-max, max))
                             }

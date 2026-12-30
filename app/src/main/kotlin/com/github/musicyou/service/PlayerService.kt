@@ -203,6 +203,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var lastScrobbledCandidate: MediaItem? = null
     private var finishedDurationSeconds: Int? = null
     private var lastKnownPosition = 0L
+    private var lastKnownDurationMs = C.TIME_UNSET
     private var prefetchJob: Job? = null
 
     private var isPersistentQueueEnabled = false
@@ -330,6 +331,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             ) { tuning, (position, duration) ->
                 tuning.crossfadeMs to (position to duration)
             }.collect { (crossfadeMs, positionAndDuration) ->
+                positionAndDuration.second
+                    .takeIf { it != C.TIME_UNSET && it > 0 }
+                    ?.let { lastKnownDurationMs = it }
+
                 prefetchUpcomingMediaItem()
                 scheduleCrossfadeIfNeeded(crossfadeMs, positionAndDuration.first, positionAndDuration.second)
             }
@@ -423,10 +428,12 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
 
         // Scrobbling rule: at least 30 seconds or half of the track, whichever is shorter.
-        val trackDurationMs = playbackStats.playbackDurationMs.takeIf { it > 0 }
-        if (totalPlayTimeMs > 30_000 || (trackDurationMs != null && totalPlayTimeMs > trackDurationMs / 2)) {
+        val trackDurationMs = lastKnownDurationMs.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+        val scrobbleThresholdMs = if (trackDurationMs > 0) minOf(30_000L, trackDurationMs / 2) else 30_000L
+
+        if (totalPlayTimeMs > scrobbleThresholdMs) {
             lastScrobbledCandidate = mediaItem
-            finishedDurationSeconds = trackDurationMs?.let { (it / 1000).toInt() }
+            finishedDurationSeconds = trackDurationMs.takeIf { it > 0 }?.let { (it / 1000).toInt() }
         }
 
         if (totalPlayTimeMs > 30000) {
