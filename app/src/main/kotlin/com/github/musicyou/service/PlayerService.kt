@@ -204,6 +204,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var transitionRequestedAt: Long = 0L
     private var pendingInitialSpeedRestore = 0
     private var prefetchedMediaId: String? = null
+    private var prefetchFailedAt: Long = 0L
+    private var isProcessingRadio = false
 
     /**
      * Tracks the listen that is currently being accumulated. Scrobbles are submitted on
@@ -555,10 +557,17 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun maybeProcessRadio() {
-        radio?.let { radio ->
-            if (player.mediaItemCount - player.currentMediaItemIndex <= 3) {
-                coroutineScope.launch(Dispatchers.Main) {
-                    player.addMediaItems(radio.process())
+        val radio = radio ?: return
+        if (isProcessingRadio) return
+
+        if (player.mediaItemCount - player.currentMediaItemIndex <= 5) {
+            isProcessingRadio = true
+            coroutineScope.launch(Dispatchers.Main) {
+                try {
+                    val items = radio.process()
+                    if (items.isNotEmpty()) player.addMediaItems(items)
+                } finally {
+                    isProcessingRadio = false
                 }
             }
         }
@@ -904,6 +913,12 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         val mediaId = nextItem.mediaId
         if (mediaId.isBlank() || prefetchedMediaId == mediaId) return
 
+        // A lookup for this item failed recently: do not hammer the API every tick, retry after
+        // a backoff instead (the old code reset the guard immediately and retried twice a second).
+        if (mediaId == prefetchedMediaId && System.currentTimeMillis() - prefetchFailedAt < PREFETCH_RETRY_BACKOFF_MS) {
+            return
+        }
+
         prefetchedMediaId = mediaId
         prefetchJob?.cancel()
         prefetchJob = coroutineScope.launch(Dispatchers.IO) {
@@ -913,8 +928,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             val url = format?.url
 
             if (status != "OK" || url == null) {
-                // Allow the next tick to retry a failed lookup.
-                prefetchedMediaId = null
+                // Allow a later tick to retry the lookup after the backoff window.
+                prefetchFailedAt = System.currentTimeMillis()
                 return@launch
             }
 
@@ -1484,5 +1499,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         const val SLEEP_TIMER_NOTIFICATION_CHANNEL_ID = "sleep_timer_channel_id"
 
         const val FAVORITE_ACTION = "FAVORITE"
+
+        /** How long a failed next-track prefetch waits before being retried. */
+        const val PREFETCH_RETRY_BACKOFF_MS = 15_000L
     }
 }
