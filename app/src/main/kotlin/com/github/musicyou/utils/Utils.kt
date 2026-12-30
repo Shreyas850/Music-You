@@ -113,8 +113,10 @@ suspend fun Result<Innertube.PlaylistOrAlbumPage>.completed(): Result<Innertube.
     while (true) {
         val continuation = playlistPage.songsPage?.continuation ?: break
 
+        // playlistPageContinuation returns null on cancellation and Result.failure on any other
+        // error: both must stop the loop (the old code kept looping forever on failure).
         val otherSongsPage = Innertube.playlistPageContinuation(continuation = continuation)
-            .getOrNull()
+            ?.getOrNull()
             ?: break
 
         // Defensive: a continuation that returns no new items (or the same continuation token)
