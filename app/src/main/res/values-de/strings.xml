@@ -189,6 +189,7 @@
     <string name="copied">Kopiert</string>
     <string name="diagnostics">Diagnose</string>
     <string name="diagnostics_summary">Geräteinformationen und der letzte Wiedergabefehler</string>
+    <string name="diagnostics_loading">Bericht wird erstellt…</string>
     <string name="error_log">Error log</string>
     <string name="featured_on">Featured on</string>
     <string name="fans_might_also_like">Fans might also like</string>

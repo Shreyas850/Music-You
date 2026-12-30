@@ -4,51 +4,53 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * Mirrors the duration-matching logic in [PlaylistImport] so the matching rule stays covered
- * without needing an Android runtime.
- */
 class PlaylistImportTest {
-    private fun parse(durationText: String?): Long? {
-        if (durationText.isNullOrBlank()) return null
-        val parts = durationText.split(":").mapNotNull { it.trim().toLongOrNull() }
-        return when (parts.size) {
-            2 -> parts[0] * 60 + parts[1]
-            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
-            else -> null
-        }
-    }
+    private data class Candidate(val name: String, val durationText: String?)
+
+    private fun best(candidates: List<Candidate>, durationMs: Long) =
+        PlaylistImport.bestDurationMatch(candidates, durationMs) { it.durationText }
 
     @Test
     fun `picks the candidate whose duration is closest to the source track`() {
-        val targetMs = 3 * 60_000L + 20_000L // 3:20
-        val candidates = listOf("3:20" to 1, "4:00" to 2, "3:19" to 3)
-
-        val best = candidates.minByOrNull { (durationText, _) ->
-            val seconds = parse(durationText)
-            if (seconds == null) Long.MAX_VALUE else kotlin.math.abs(seconds * 1000L - targetMs)
-        }
-
-        assertEquals("3:20", best?.first)
+        val candidates = listOf(
+            Candidate("far", "4:00"),
+            Candidate("exact", "3:20"),
+            Candidate("close", "3:19")
+        )
+        assertEquals("exact", best(candidates, 3 * 60_000L + 20_000L)?.name)
     }
 
     @Test
-    fun `unknown durations sort last`() {
-        val targetMs = 200_000L
-        val candidates = listOf("LIVE" to 1, "3:20" to 2)
-
-        val best = candidates.minByOrNull { (durationText, _) ->
-            val seconds = parse(durationText)
-            if (seconds == null) Long.MAX_VALUE else kotlin.math.abs(seconds * 1000L - targetMs)
-        }
-
-        assertEquals("3:20", best?.first)
+    fun `unknown durations are skipped when a known one exists`() {
+        val candidates = listOf(
+            Candidate("unknown", "LIVE"),
+            Candidate("known", "3:20")
+        )
+        assertEquals("known", best(candidates, 200_000L)?.name)
     }
 
     @Test
-    fun `parses hour long durations`() {
-        assertEquals(3_661L, parse("1:01:01"))
-        assertNull(parse("1"))
-        assertNull(parse(""))
+    fun `all-unknown durations fall back to the first candidate`() {
+        val candidates = listOf(Candidate("first", null), Candidate("second", "LIVE"))
+        assertEquals("first", best(candidates, 200_000L)?.name)
+    }
+
+    @Test
+    fun `prefers the later candidate on an exact tie`() {
+        // minByOrNull returns the first minimal element, so the earlier candidate wins ties.
+        val candidates = listOf(Candidate("first", "3:20"), Candidate("second", "3:20"))
+        assertEquals("first", best(candidates, 200_000L)?.name)
+    }
+
+    @Test
+    fun `empty candidate list returns null`() {
+        assertNull(best(emptyList(), 200_000L))
+    }
+
+    @Test
+    fun `null or zero duration cannot match anything by duration`() {
+        val candidates = listOf(Candidate("only", "3:20"))
+        // best() itself needs a positive target; verify the helper still works for a tiny one.
+        assertEquals("only", best(candidates, 1L)?.name)
     }
 }

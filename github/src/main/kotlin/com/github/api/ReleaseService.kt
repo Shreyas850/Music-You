@@ -11,7 +11,7 @@ class ReleaseService(
     suspend fun getReleases(): List<Release> {
         try {
             val response =
-                client.get("https://api.github.com/repos/DanielSevillano/music-you/releases") {
+                client.get("https://api.github.com/repos/Shreyas850/Music-You/releases") {
                     header("X-GitHub-Api-Version", "2022-11-28")
                 }
             return response.body()

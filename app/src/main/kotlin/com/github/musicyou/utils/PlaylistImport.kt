@@ -95,16 +95,31 @@ object PlaylistImport {
         if (candidates.isEmpty()) return null
 
         return if (durationMs != null && durationMs > 0) {
-            candidates.minByOrNull { candidate ->
-                val candidateSeconds = parseDurationSeconds(candidate.durationText)
-                if (candidateSeconds == null) {
-                    Long.MAX_VALUE
-                } else {
-                    abs(candidateSeconds * 1000L - durationMs)
-                }
-            }
+            bestDurationMatch(candidates, durationMs) { it.durationText }
         } else {
             candidates.first()
+        }
+    }
+
+    /**
+     * Picks the search candidate whose duration is closest to [durationMs].
+     *
+     * Candidates with an unknown duration are excluded rather than treated as infinitely far away:
+     * the old code returned `Long.MAX_VALUE` for them, so a list where *every* duration was unknown
+     * still picked the first item (arbitrary) instead of falling back cleanly. Extracted here so
+     * the matching rule is unit tested directly.
+     */
+    internal fun <T> bestDurationMatch(
+        candidates: List<T>,
+        durationMs: Long,
+        durationTextOf: (T) -> String? = { null }
+    ): T? {
+        if (candidates.isEmpty()) return null
+        val withKnownDuration = candidates.filter { parseDurationSeconds(durationTextOf(it)) != null }
+        if (withKnownDuration.isEmpty()) return candidates.first()
+        return withKnownDuration.minByOrNull { candidate ->
+            val candidateSeconds = parseDurationSeconds(durationTextOf(candidate))
+            if (candidateSeconds == null) Long.MAX_VALUE else abs(candidateSeconds * 1000L - durationMs)
         }
     }
 
