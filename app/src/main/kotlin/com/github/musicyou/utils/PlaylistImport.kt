@@ -46,11 +46,15 @@ object PlaylistImport {
 
             require(playlist.tracks.isNotEmpty()) { "No tracks were found in that playlist" }
 
-            val matchedSongIds = ArrayList<String>(playlist.tracks.size)
-            var matched = 0
+            val matchedSongIds = LinkedHashSet<String>()
+            val tracks = playlist.tracks
 
-            playlist.tracks.forEach { track ->
-                onProgress(matched, playlist.tracks.size)
+            suspend fun reportProgress() {
+                withContext(Dispatchers.Main) { onProgress(matchedSongIds.size, tracks.size) }
+            }
+
+            tracks.forEach { track ->
+                reportProgress()
 
                 val query = listOf(track.title, track.artist)
                     .filter { it.isNotBlank() }
@@ -63,14 +67,17 @@ object PlaylistImport {
                         database.insert(mediaItem)
                     }
                     matchedSongIds.add(mediaItem.mediaId)
-                    matched++
                 }
             }
 
-            val playlistId = createPlaylist(playlist.name, matchedSongIds)
+            val matched = matchedSongIds.size
+            require(matched > 0) { "None of the tracks could be matched on YouTube Music" }
 
-            onProgress(matched, playlist.tracks.size)
-            ImportResult(playlistId = playlistId, matched = matched, total = playlist.tracks.size)
+            val playlistId = createPlaylist(playlist.name, matchedSongIds.toList())
+            check(playlistId > 0L) { "Could not create the playlist" }
+
+            withContext(Dispatchers.Main) { onProgress(matched, tracks.size) }
+            ImportResult(playlistId = playlistId, matched = matched, total = tracks.size)
         }
     }
 
@@ -111,35 +118,47 @@ object PlaylistImport {
     }
 
     /**
-     * Inserts the playlist row and links every matched song to it. The database runs its
-     * transactions on a single executor, so the id read-back below observes the committed row.
+     * Inserts the playlist row, reads its id back and links every matched song in a single
+     * transaction, so a failure cannot leave an empty half-created playlist behind.
      */
-    private suspend fun createPlaylist(name: String, songIds: List<String>): Long {
-        database.transaction {
-            database.insert(Playlist(name = name))
-        }
+    private suspend fun createPlaylist(name: String, songIds: List<String>): Long =
+        suspendCoroutine { continuation ->
+            var resumed = false
 
-        val playlistId = suspendCoroutine { continuation ->
-            database.query {
-                continuation.resume(database.playlistIdByName(name))
+            fun resumeOnce(playlistId: Long) {
+                if (resumed) return
+                resumed = true
+                continuation.resume(playlistId)
+            }
+
+            database.transaction {
+                val playlistId = try {
+                    database.insert(Playlist(name = name))
+                } catch (e: Exception) {
+                    if (!resumed) {
+                        resumed = true
+                        continuation.resumeWith(Result.failure(e))
+                    }
+                    return@transaction
+                }
+
+                if (playlistId > 0L) {
+                    songIds.forEachIndexed { position, songId ->
+                        try {
+                            database.insert(
+                                SongPlaylistMap(
+                                    songId = songId,
+                                    playlistId = playlistId,
+                                    position = position
+                                )
+                            )
+                        } catch (_: Exception) {
+                            // Skip individual links that fail (e.g. song deleted concurrently).
+                        }
+                    }
+                }
+
+                resumeOnce(playlistId)
             }
         }
-
-        if (playlistId == null || playlistId == -1L) return -1L
-
-        var position = 0
-        database.transaction {
-            songIds.forEach { songId ->
-                database.insert(
-                    SongPlaylistMap(
-                        songId = songId,
-                        playlistId = playlistId,
-                        position = position++
-                    )
-                )
-            }
-        }
-
-        return playlistId
-    }
 }

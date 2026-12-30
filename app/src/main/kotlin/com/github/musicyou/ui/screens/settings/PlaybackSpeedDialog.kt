@@ -88,6 +88,7 @@ fun PlaybackSpeedDialog(
                 Slider(
                     value = pitch,
                     onValueChange = { value ->
+                        // Snap to 5% steps so the default 1.0x pitch is reachable.
                         onPitchChange((value * 20f).roundToInt() / 20f)
                     },
                     valueRange = 0.75f..1.5f

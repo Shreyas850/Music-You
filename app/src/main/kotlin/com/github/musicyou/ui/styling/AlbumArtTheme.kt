@@ -32,7 +32,16 @@ data class AlbumArtColors(
 
 /** Extracts a small palette from [bitmap] using AndroidX Palette. */
 fun extractAlbumArtColors(bitmap: Bitmap): AlbumArtColors {
-    val palette = Palette.from(bitmap).clearFilters().generate()
+    // Palette only works on software bitmaps and throws on some malformed inputs; fall back to
+    // the default palette instead of crashing the player.
+    val palette = runCatching {
+        val source = if (bitmap.config == Bitmap.Config.HARDWARE) {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            bitmap
+        }
+        Palette.from(source ?: bitmap).clearFilters().generate()
+    }.getOrNull()
 
     fun swatchColor(swatch: Palette.Swatch?, fallback: Int): Color =
         Color(swatch?.rgb ?: fallback)
@@ -40,9 +49,9 @@ fun extractAlbumArtColors(bitmap: Bitmap): AlbumArtColors {
     fun swatchTextColor(swatch: Palette.Swatch?, fallback: Int): Color =
         Color(swatch?.titleTextColor ?: fallback)
 
-    val dominant = palette.dominantSwatch
-    val vibrant = palette.vibrantSwatch ?: palette.darkVibrantSwatch ?: dominant
-    val muted = palette.mutedSwatch ?: palette.lightMutedSwatch ?: dominant
+    val dominant = palette?.dominantSwatch
+    val vibrant = palette?.vibrantSwatch ?: palette?.darkVibrantSwatch ?: dominant
+    val muted = palette?.mutedSwatch ?: palette?.lightMutedSwatch ?: dominant
 
     return AlbumArtColors(
         dominant = swatchColor(dominant, 0xFF445E91.toInt()),

@@ -116,8 +116,8 @@ import com.github.musicyou.utils.skipSilenceKey
 import com.github.musicyou.utils.timer
 import com.github.musicyou.utils.trackLoopEnabledKey
 import com.github.musicyou.utils.volumeNormalizationKey
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.flowOn
@@ -139,6 +139,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -193,6 +194,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     private val audioEffectsProcessor = AudioEffectsProcessor()
 
+    private val playbackStatsListener = PlaybackStatsListener(false, this)
+
     private val stopAfterTrackState = MutableStateFlow(false)
 
     private var crossfadeJob: Job? = null
@@ -201,10 +204,19 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var transitionRequestedAt: Long = 0L
     private var pendingInitialSpeedRestore = 0
     private var prefetchedMediaId: String? = null
-    private var lastScrobbledCandidate: MediaItem? = null
-    private var finishedDurationSeconds: Int? = null
-    private var lastKnownPosition = 0L
-    private var lastKnownDurationMs = C.TIME_UNSET
+
+    /**
+     * Tracks the listen that is currently being accumulated. Scrobbles are submitted on
+     * [Player.EVENT_IS_PLAYING_CHANGED] transitions (see [maybeScrobbleCurrentTrack]) so that a
+     * paused or stopped track is scrobbled too, not only one that ran to its end.
+     */
+    private var playbackSessionId: String? = null
+    private var sessionMediaItem: MediaItem? = null
+    private var sessionPlayTimeMs: Long = 0L
+    private var sessionDurationMs: Long = C.TIME_UNSET
+    private var sessionScrobbled: Boolean = false
+    private var lastPlaybackEventTimeMs: Long = 0L
+    private var wasPlayingSinceLastEvent: Boolean = false
     private var prefetchJob: Job? = null
 
     private var isPersistentQueueEnabled = false
@@ -317,7 +329,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         player.skipSilenceEnabled = preferences.getBoolean(skipSilenceKey, false)
         player.addListener(this)
-        player.addAnalyticsListener(PlaybackStatsListener(false, this))
+        player.addAnalyticsListener(playbackStatsListener)
 
         AudioEffectsStore.attach(this)
         pendingInitialSpeedRestore = 2
@@ -332,10 +344,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             ) { tuning, (position, duration) ->
                 tuning.crossfadeMs to (position to duration)
             }.collect { (crossfadeMs, positionAndDuration) ->
-                positionAndDuration.second
-                    .takeIf { it != C.TIME_UNSET && it > 0 }
-                    ?.let { lastKnownDurationMs = it }
-
                 prefetchUpcomingMediaItem()
                 scheduleCrossfadeIfNeeded(crossfadeMs, positionAndDuration.first, positionAndDuration.second)
             }
@@ -383,13 +391,21 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     override fun onDestroy() {
         crossfadeJob?.cancel()
         volumeNormalizationJob?.cancel()
+        prefetchJob?.cancel()
+        // Flush the listen that is currently playing (e.g. the user closed the app mid-track).
+        maybeScrobbleCurrentTrack()
         maybeSavePlayerQueue()
 
         preferences.unregisterOnSharedPreferenceChangeListener(this)
 
         player.removeListener(this)
+        player.removeAnalyticsListener(playbackStatsListener)
         player.stop()
         player.release()
+
+        // The player is gone: stop the periodic prefetch/crossfade collector and the tuning
+        // observers so they cannot touch a released player.
+        coroutineScope.cancel()
 
         unregisterReceiver(notificationActionReceiver)
 
@@ -428,15 +444,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             }
         }
 
-        // Scrobbling rule: at least 30 seconds or half of the track, whichever is shorter.
-        val trackDurationMs = lastKnownDurationMs.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
-        val scrobbleThresholdMs = if (trackDurationMs > 0) minOf(30_000L, trackDurationMs / 2) else 30_000L
-
-        if (totalPlayTimeMs > scrobbleThresholdMs) {
-            lastScrobbledCandidate = mediaItem
-            finishedDurationSeconds = trackDurationMs.takeIf { it > 0 }?.let { (it / 1000).toInt() }
-        }
-
         if (totalPlayTimeMs > 30000) {
             database.query {
                 try {
@@ -461,29 +468,14 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             applyPlaybackTuning()
         }
 
-        // Scrobble the track that just finished (only when it actually played for a while).
-        val finishedItem = lastScrobbledCandidate
-        if (finishedItem != null && finishedItem.mediaId != mediaItem?.mediaId) {
-            lastScrobbledCandidate = null
-            coroutineScope.launch(Dispatchers.IO) {
-                try {
-                    Scrobbling.scrobble(
-                        this@PlayerService,
-                        ScrobbleTrack(
-                            artist = finishedItem.mediaMetadata.artist?.toString().orEmpty(),
-                            title = finishedItem.mediaMetadata.title?.toString().orEmpty(),
-                            album = finishedItem.mediaMetadata.albumTitle?.toString(),
-                            durationSeconds = finishedDurationSeconds
-                        )
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    // Scrobbling is best effort and must never interrupt playback.
-                }
-            }
-        }
-        finishedDurationSeconds = null
+        // Flush the listen of the item that just ended and start a fresh session, so a repeated
+        // track (repeat-one) or a re-queued song can be scrobbled again.
+        maybeScrobbleCurrentTrack()
+        playbackSessionId = null
+        sessionMediaItem = null
+        sessionPlayTimeMs = 0L
+        sessionDurationMs = C.TIME_UNSET
+        sessionScrobbled = false
 
         // "Stop after this track" sleep timer: pause as soon as the next track begins.
         if (stopAfterTrackState.value) {
@@ -763,6 +755,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
 
         updatePlaybackState()
+        trackPlaybackTime()
 
         if (events.containsAny(
                 Player.EVENT_PLAYBACK_STATE_CHANGED,
@@ -1008,6 +1001,82 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         val fadeMs = AudioEffectsStore.tuning.value.crossfadeMs
         runCatching { player.volume = volumeBeforeFade }
         if (fadeMs > 0L) audioEffectsProcessor.startFadeIn(minOf(fadeMs, 1500L))
+    }
+
+    /**
+     * Accumulates wall-clock playback time for the item currently playing and submits the listen
+     * once the track is paused, stopped, replaced or the service is destroyed. Media3's
+     * [PlaybackStatsListener] only reports a finished session when playback stops completely, so
+     * scrobbling from its callback missed every track that was skipped, paused or followed by
+     * another one.
+     */
+    private fun trackPlaybackTime() {
+        val now = System.currentTimeMillis()
+        val mediaItem = player.currentMediaItem
+        val sessionId = mediaItem?.mediaId
+
+        if (sessionId != playbackSessionId) {
+            maybeScrobbleCurrentTrack()
+
+            playbackSessionId = sessionId
+            sessionMediaItem = mediaItem
+            sessionPlayTimeMs = 0L
+            sessionDurationMs = C.TIME_UNSET
+            sessionScrobbled = false
+            lastPlaybackEventTimeMs = now
+            wasPlayingSinceLastEvent = player.isPlaying
+            return
+        }
+
+        val elapsed = (now - lastPlaybackEventTimeMs).coerceAtLeast(0L)
+        lastPlaybackEventTimeMs = now
+        if (wasPlayingSinceLastEvent) sessionPlayTimeMs += elapsed
+        wasPlayingSinceLastEvent = player.isPlaying
+
+        if (mediaItem == null) return
+
+        val duration = player.duration
+        if (duration != C.TIME_UNSET && duration > 0) sessionDurationMs = duration
+
+        if (!player.isPlaying) maybeScrobbleCurrentTrack()
+    }
+
+    private fun maybeScrobbleCurrentTrack() {
+        val mediaItem = sessionMediaItem ?: return
+        if (sessionScrobbled) return
+
+        val playedMs = sessionPlayTimeMs
+        val durationMs = sessionDurationMs
+
+        // Last.fm rule: at least 30 seconds or half of the track, whichever is shorter.
+        val thresholdMs = if (durationMs != C.TIME_UNSET && durationMs > 0) {
+            minOf(30_000L, durationMs / 2)
+        } else {
+            30_000L
+        }
+
+        if (playedMs <= thresholdMs) return
+
+        sessionScrobbled = true
+        sessionPlayTimeMs = 0L
+
+        val track = ScrobbleTrack(
+            artist = mediaItem.mediaMetadata.artist?.toString().orEmpty(),
+            title = mediaItem.mediaMetadata.title?.toString().orEmpty(),
+            album = mediaItem.mediaMetadata.albumTitle?.toString(),
+            durationSeconds = durationMs.takeIf { it != C.TIME_UNSET && it > 0 }
+                ?.let { (it / 1000).toInt() }
+        )
+
+        // Detached from the service scope: the flush triggered from onDestroy must be allowed to
+        // finish even though the service scope is cancelled right after player.release().
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                Scrobbling.scrobble(this@PlayerService, track)
+            } catch (_: Throwable) {
+                // Scrobbling is best effort and must never interrupt playback.
+            }
+        }
     }
 
     override fun notification(): Notification? {

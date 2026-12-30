@@ -89,6 +89,7 @@ fun ImportPlaylistScreen(
                     onImported(importResult.playlistId)
                 }
                 .onFailure { error ->
+                    progressText = null
                     context.toast(error.message ?: context.getString(R.string.import_playlist_failed))
                 }
         }
