@@ -7,7 +7,9 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import androidx.annotation.OptIn
 import androidx.core.content.edit
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.PlaybackException
 
 private const val diagnosticsPrefsName = "diagnostics"
@@ -23,6 +25,7 @@ private val Context.diagnosticsPreferences: SharedPreferences
  * actionable. Recording never throws: diagnostics must not be able to break playback.
  */
 object Diagnostics {
+    @OptIn(UnstableApi::class)
     fun recordError(context: Context, error: PlaybackException?, mediaId: String? = null) {
         if (error == null) return
         runCatching {
@@ -41,6 +44,7 @@ object Diagnostics {
         }
     }
 
+    @OptIn(UnstableApi::class)
     fun recordThrowable(context: Context, error: Throwable) {
         runCatching {
             recordError(
