@@ -18,14 +18,26 @@ class RingBufferTest {
     }
 
     @Test
-    fun `find still returns the newest match after the buffer wraps`() {
+    fun `ring keeps exactly the most recent entries when it wraps`() {
         val ring = buffer(size = 2)
         ring.append("a" to "https://a1")
         ring.append("b" to "https://b1")
-        ring.append("a" to "https://a2") // overwrites b, wraps around
+        ring.append("c" to "https://c1") // overwrites the oldest entry ("a")
+
+        assertNull(ring.find("a") { it?.first })
+        assertEquals("b" to "https://b1", ring.find("b") { it?.first })
+        assertEquals("c" to "https://c1", ring.find("c") { it?.first })
+    }
+
+    @Test
+    fun `find returns the newest entry when a key is re-appended after wrapping`() {
+        val ring = buffer(size = 2)
+        ring.append("a" to "https://a1")
+        ring.append("b" to "https://b1")
+        ring.append("a" to "https://a2")
 
         assertEquals("a" to "https://a2", ring.find("a") { it?.first })
-        assertNull(ring.find("b") { it?.first })
+        assertEquals("b" to "https://b1", ring.find("b") { it?.first })
     }
 
     @Test
